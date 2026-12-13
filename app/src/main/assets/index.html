@@ -76,6 +76,13 @@ section{padding:34px 0 8px}
 .mapbar input[type=range]{width:140px;accent-color:var(--sky)}
 .btn2{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:600}
 #map{height:min(70vh,560px);border-radius:14px;background:var(--panel);z-index:0}
+.anim .tabs{padding-bottom:8px}
+.tab.sep{margin-left:10px}
+.player{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.player[hidden]{display:none}
+.player input[type=range]{flex:1 1 200px;accent-color:var(--sky);min-height:44px}
+.player select{min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.ftime{font-weight:600;font-variant-numeric:tabular-nums;flex:1 1 100%}
 .note{color:var(--mute);font-size:14px;margin:8px 0 0}
 .dbtn{margin-top:10px}
 .days{display:grid;gap:6px}
@@ -176,11 +183,20 @@ a{color:var(--cold)}
 
  <section id="satellite">
   <h2>Satellite</h2>
-  <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. «Nuvole ora» sovrappone l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde.</p>
+  <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. Con «Adesso» vedi l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde. Le animazioni del passato mettono in sequenza le immagini reali di Meteosat; quelle del futuro mostrano le nuvole (bianco) e la pioggia (blu) previste ogni ora dal modello ICON e raccordate ogni 10 minuti.</p>
   <div class="mapbar">
    <label class="chk"><input type="checkbox" id="clouds" checked> Nuvole ora (Meteosat)</label>
    <label class="op">Intensità nuvole <input type="range" id="op" min="10" max="100" value="60"></label>
    <button type="button" class="btn2" id="recenter">Centra sulla località</button>
+  </div>
+  <div class="anim">
+   <div class="tabs" id="animTabs" role="tablist" aria-label="Animazione nuvole"></div>
+   <div class="player" id="player" hidden>
+    <button type="button" class="btn2" id="play">Pausa</button>
+    <input type="range" id="frame" min="0" max="0" value="0" aria-label="Fotogramma">
+    <select id="speed" aria-label="Velocità"><option value="900">Lenta</option><option value="450" selected>Normale</option><option value="180">Veloce</option></select>
+    <span class="ftime" id="ftime"></span>
+   </div>
   </div>
   <div id="map"></div>
   <p class="note" id="mapNote"></p>
@@ -504,6 +520,7 @@ function setMap(loc){
   setInterval(()=>{if(cloudL&&document.visibilityState==='visible')cloudL.setParams({t:Date.now()})},10*60e3);
  }else map.setView(ll,Math.max(map.getZoom(),9));
  if(mk)mk.remove();
+ if(A.mode!=='live'){A.fc=null;setMode(A.mode)}
  mk=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#ff5a36',fillOpacity:1}).addTo(map).bindTooltip(String(loc.name));
 }
 function makeCloud(){
@@ -511,11 +528,93 @@ function makeCloud(){
  cloudL=L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms',{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:$('op').value/100,attribution:'Meteosat © EUMETSAT',t:Date.now()});
  cloudL.on('tileerror',()=>{if(++cloudErr===4&&cloudLayerName!=='msg_fes:ir108'){cloudLayerName='msg_fes:ir108';cloudErr=0;makeCloud()}});
  cloudL.on('load',()=>{$('mapNote').textContent='Nuvole: ultima immagine '+(cloudLayerName.startsWith('mtg')?'Meteosat-12 (MTG)':'Meteosat (MSG)')+', infrarosso. Foto della zona: Esri.'});
- if($('clouds').checked)cloudL.addTo(map);
+ if($('clouds').checked&&A.mode==='live')cloudL.addTo(map);
 }
-$('clouds').addEventListener('change',e=>{if(!map)return;e.target.checked?cloudL.addTo(map):cloudL.remove()});
-$('op').addEventListener('input',e=>{if(cloudL)cloudL.setOpacity(e.target.value/100)});
+$('clouds').addEventListener('change',e=>{if(!map||A.mode!=='live')return;e.target.checked?cloudL.addTo(map):cloudL.remove()});
+$('op').addEventListener('input',e=>{if(A.mode==='live'){if(cloudL)cloudL.setOpacity(e.target.value/100)}else if(A.ov)A.ov.setOpacity(opv());else showFrame(A.i)});
 $('recenter').addEventListener('click',()=>{if(map&&S.loc)map.setView([+S.loc.lat,+S.loc.lon],11)});
+
+/* ---------- cloud animation ---------- */
+const AMODES=[['live','Adesso'],['p60','Ultima ora'],['p180','3 ore fa'],['p360','6 ore fa'],['p720','12 ore fa'],['p1440','24 ore fa'],['f1','Prossima ora'],['f3','Prossime 3 ore'],['f12','Prossime 12 ore']];
+const WMS='https://view.eumetsat.int/geoserver/wms';
+let A={mode:'live',frames:[],i:0,timer:null,ov:null,fc:null,run:0};
+const hm=ms=>new Date(ms).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+const dayhm=ms=>{const d=new Date(ms),t=new Date();return (d.toDateString()===t.toDateString()?'oggi':d.getTime()<t.getTime()?'ieri':'domani')+' '+hm(ms)};
+function renderAnimTabs(){$('animTabs').innerHTML=AMODES.map(([v,l])=>`<button type="button" class="tab${v==='f1'?' sep':''}" role="tab" data-m="${v}" aria-selected="${A.mode===v}">${l}</button>`).join('')}
+function clearAnim(){clearTimeout(A.timer);A.timer=null;A.run++;A.frames.forEach(f=>f.l&&f.l.remove());A.frames=[];if(A.ov){A.ov.remove();A.ov=null}}
+function opv(){return $('op').value/100}
+function setMode(m){
+ if(!map)return;A.mode=m;renderAnimTabs();clearAnim();
+ if(m==='live'){$('player').hidden=true;if($('clouds').checked&&cloudL)cloudL.addTo(map);map.setView([+S.loc.lat,+S.loc.lon],Math.max(map.getZoom(),9));return}
+ if(cloudL)cloudL.remove();
+ $('player').hidden=false;
+ if(m[0]==='p')startPast(+m.slice(1));else startFc(+m.slice(1));
+}
+function pastTimes(mins){
+ const c=cloudLayerName.startsWith('mtg')?10:15,step={60:c,180:2*c,360:30,720:60,1440:60}[mins];
+ const last=Math.floor((Date.now()-35*60e3)/(c*60e3))*c*60e3,out=[];
+ for(let x=0;x<=mins;x+=step)out.unshift(last-x*60e3);return out;
+}
+function startPast(mins){
+ map.setView([+S.loc.lat,+S.loc.lon],Math.min(map.getZoom(),6));
+ let loaded=0;const run=A.run;
+ A.frames=pastTimes(mins).map(t=>{const l=L.tileLayer.wms(WMS,{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:0,time:new Date(t).toISOString().slice(0,19)+'Z'});
+  l.once('load',()=>{if(run!==A.run)return;loaded++;if(loaded<A.frames.length)$('mapNote').textContent=`Carico le immagini del satellite: ${loaded} di ${A.frames.length}`;else $('mapNote').textContent='Immagini Meteosat infrarosse © EUMETSAT. Foto della zona: Esri.'});
+  l.addTo(map);return {l,t,label:'Satellite, '+dayhm(t)}});
+ startPlayer();
+}
+async function getGrid(){
+ const lat=+S.loc.lat,lon=+S.loc.lon,key=lat.toFixed(2)+','+lon.toFixed(2);
+ if(A.fc&&A.fc.key===key&&Date.now()-A.fc.at<30*60e3)return A.fc;
+ const N=13,dLat=3,dLon=Math.min(8,3/Math.cos(lat*Math.PI/180)),la=[],lo=[];
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){la.push((lat+dLat-2*dLat*r/(N-1)).toFixed(3));lo.push((lon-dLon+2*dLon*c/(N-1)).toFixed(3))}
+ const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la.join(',')}&longitude=${lo.join(',')}&hourly=cloud_cover,precipitation&models=icon_seamless&forecast_hours=14&timezone=GMT`);
+ const arr=Array.isArray(j)?j:[j];
+ const t0=Date.parse(arr[0].hourly.time[0]+':00Z'),H=arr[0].hourly.time.length;
+ const cell=2*dLat/(N-1),cellL=2*dLon/(N-1);
+ A.fc={key,at:Date.now(),N,t0,H,pts:arr.map(p=>({cc:p.hourly.cloud_cover,pr:p.hourly.precipitation})),
+  bounds:[[lat-dLat-cell/2,lon-dLon-cellL/2],[lat+dLat+cell/2,lon+dLon+cellL/2]]};
+ return A.fc;
+}
+const small=document.createElement('canvas'),big=document.createElement('canvas');
+function fcImage(g,ms){
+ const N=g.N;small.width=small.height=N;big.width=big.height=N*28;
+ const h=Math.max(0,Math.min(g.H-1.001,(ms-g.t0)/3600e3)),i0=Math.floor(h),f=h-i0;
+ const sc=small.getContext('2d'),img=sc.createImageData(N,N);
+ g.pts.forEach((p,k)=>{const v=a=>((a[i0]??0)*(1-f)+(a[i0+1]??a[i0]??0)*f);const cc=v(p.cc),pr=v(p.pr),o=k*4;
+  if(pr>=.1){img.data[o]=60;img.data[o+1]=120;img.data[o+2]=255;img.data[o+3]=Math.round(255*Math.min(.9,.45+pr/4))}
+  else{img.data[o]=img.data[o+1]=img.data[o+2]=255;img.data[o+3]=Math.round(255*.85*cc/100)}});
+ sc.putImageData(img,0,0);
+ const bc=big.getContext('2d');bc.clearRect(0,0,big.width,big.height);bc.imageSmoothingEnabled=true;bc.imageSmoothingQuality='high';bc.filter='blur(9px)';bc.drawImage(small,0,0,big.width,big.height);bc.filter='none';
+ return big.toDataURL();
+}
+async function startFc(hours){
+ const run=A.run;$('mapNote').textContent='Scarico la previsione delle nuvole…';$('ftime').textContent='';
+ let g;try{g=await getGrid()}catch(e){if(run===A.run)$('mapNote').textContent='Previsione delle nuvole non disponibile ora. Riprova tra poco.';return}
+ if(run!==A.run)return;
+ map.fitBounds(g.bounds);
+ const step=hours>3?20:10,now=Date.now();
+ for(let m=0;m<=hours*60;m+=step)A.frames.push({ms:now+m*60e3,label:`Previsione per ${dayhm(now+m*60e3)}`+(m?` (fra ${m>=60?Math.floor(m/60)+' h ':''}${m%60?m%60+' min':''})`.replace(' )',')'):' (adesso)')});
+ A.ov=L.imageOverlay(fcImage(g,now),g.bounds,{opacity:opv(),interactive:false}).addTo(map);
+ $('mapNote').textContent='Previsione nuvole e pioggia: modello ICON (DWD) via Open-Meteo. Foto della zona: Esri.';
+ startPlayer();
+}
+function showFrame(i){
+ A.i=i;$('frame').value=i;const f=A.frames[i];if(!f)return;
+ if(A.ov)A.ov.setUrl(fcImage(A.fc,f.ms));else A.frames.forEach((x,j)=>x.l.setOpacity(j===i?opv():0));
+ $('ftime').textContent=f.label;
+}
+function startPlayer(){$('frame').max=A.frames.length-1;showFrame(0);play(true)}
+function play(on){
+ clearTimeout(A.timer);A.timer=null;$('play').textContent=on?'Pausa':'Avvia';
+ if(!on)return;
+ const tick=()=>{const last=A.i>=A.frames.length-1;showFrame(last?0:A.i+1);A.timer=setTimeout(tick,A.i===A.frames.length-1?1800:+$('speed').value)};
+ A.timer=setTimeout(tick,A.mode[0]==='p'?1200:+$('speed').value);
+}
+$('animTabs').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b&&S.loc)setMode(b.dataset.m)});
+$('play').addEventListener('click',()=>play(!A.timer));
+$('frame').addEventListener('input',e=>{play(false);showFrame(+e.target.value)});
+renderAnimTabs();
 
 /* ---------- geolocation ---------- */
 $('geo').addEventListener('click',()=>{
