@@ -115,6 +115,33 @@ section{padding:34px 0 8px}
 .alz{margin:4px 0 8px}
 .alr{display:flex;align-items:center;gap:8px;margin:4px 0}
 .alr i{width:14px;height:14px;border-radius:50%;flex:none}
+[data-view]{display:none}
+[data-view][hidden]{display:none!important}
+body[data-v=oggi] [data-view~=oggi],body[data-v=mappa] [data-view~=mappa],body[data-v=aria] [data-view~=aria],body[data-v=monti] [data-view~=monti],body[data-v=fonti] [data-view~=fonti]{display:block}
+body[data-v=oggi] .now[data-view]{display:grid}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:1000;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;min-height:58px;font-size:12px;font-weight:600;color:var(--mute);text-decoration:none;text-align:center}
+.nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.nav a[aria-current=page]{color:var(--sky)}
+:root[data-theme=dark] .nav a[aria-current=page],.nav a[aria-current=page]{color:light-dark(#1f45c9,#8fb0ff)}
+.locs{display:flex;gap:8px;align-items:center;margin-top:12px}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1}
+.chip{flex:none;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600}
+.chip[aria-current=true]{background:#fff;color:#1f45c9}
+.star{flex:none;display:flex;gap:6px;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600}
+.star[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:17px}
+.kpi{font:800 44px/1 Archivo,sans-serif;margin:4px 0}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.row .tr{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.row .tr i{display:block;height:100%;border-radius:5px}
+.h2b{margin-top:28px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px;color:#10162b}
+.dtab{width:100%;font-size:14px}
+.dtab td,.dtab th{padding:7px 8px}
 .note{color:var(--mute);font-size:14px;margin:8px 0 0}
 .dbtn{margin-top:10px}
 .days{display:grid;gap:6px}
@@ -180,8 +207,9 @@ a{color:var(--cold)}
     <ul id="res" role="listbox"></ul>
    </form>
   </div>
+  <div class="locs"><div class="chips" id="chips" aria-label="Località salvate"></div><button type="button" class="star" id="star" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" fill="currentColor"/></svg><span id="starT">Salva</span></button></div>
   <a class="upd" id="upd" hidden></a>
-  <div class="now">
+  <div class="now" data-view="oggi" id="nowBox">
    <div>
     <h1 class="place" id="place">Caricamento…</h1>
     <div class="when" id="when">Sto raccogliendo le previsioni</div>
@@ -195,12 +223,12 @@ a{color:var(--cold)}
     <div class="fact agree"><span>Accordo tra le fonti, ora</span><b id="fAgree">--</b><div class="meter"><i id="fMeter" style="width:0"></i></div></div>
    </div>
   </div>
-  <div class="status" id="status"></div>
+  <div class="status" id="status" data-view="oggi"></div>
  </div>
 </header>
 
 <main class="wrap">
- <section id="orario">
+ <section id="orario" data-view="oggi">
   <h2>Ora per ora</h2>
   <p class="lead">Scegli le prossime 48 ore o un giorno. La linea è la temperatura media; la fascia va dalla fonte più fredda alla più calda: più è stretta, più le fonti sono d'accordo. Le barre blu sono la pioggia media in mm, la percentuale è la quota di fonti che prevede pioggia in quell'ora.</p>
   <div class="tabs" id="tabs" role="tablist" aria-label="Periodo"></div>
@@ -208,19 +236,19 @@ a{color:var(--cold)}
   <div class="hours" id="hours"></div>
  </section>
 
- <section id="settimana">
+ <section id="settimana" data-view="oggi">
   <h2>Prossimi 7 giorni</h2>
   <p class="lead">Minime e massime sono la media delle fonti. «Pioggia» indica quante fonti prevedono almeno 1 mm nella giornata. Tocca un giorno per vedere cosa dice ogni fonte.</p>
   <div class="days" id="days"></div>
  </section>
 
- <section id="arpav" hidden>
+ <section id="arpav" data-view="oggi" hidden>
   <h2>Bollettino ARPAV: <span id="arpZone"></span></h2>
   <p class="lead" id="arpLead"></p>
   <div class="arp" id="arpList"></div>
  </section>
 
- <section id="satellite">
+ <section id="satellite" data-view="mappa">
   <h2>Mappa meteo</h2>
   <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. Con «Adesso» vedi l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde. Le animazioni del passato mettono in sequenza le immagini reali di Meteosat; quelle del futuro disegnano in vettoriale le nuvole, la pioggia con una scala di colori da debole a nubifragio, i temporali, la grandine e le raffiche di vento previsti dal modello ICON, raccordati ogni 10 minuti. Puoi scegliere tra foto satellitare e mappa vettoriale. Il radar della Protezione Civile mostra la pioggia, la grandine e i fulmini misurati in questo momento sull'Italia, e con «Radar» le animazioni del passato usano le sue immagini ogni 5 minuti.</p>
   <div class="mapbar">
@@ -260,13 +288,53 @@ a{color:var(--cold)}
   <div class="alerts"><h3>Allerte della Protezione Civile</h3><div class="tabs" id="alDay"></div><div id="alBody">Carico…</div></div>
  </section>
 
- <section id="confronto">
+ <section id="aria" data-view="aria">
+  <h2>Qualità dell'aria</h2>
+  <p class="lead">Indice europeo della qualità dell'aria e inquinanti principali dal servizio Copernicus (CAMS), aggiornati ogni ora.</p>
+  <div id="aqBox" class="grid2"></div>
+  <h2 class="h2b">Pollini</h2>
+  <p class="lead">Concentrazione prevista dei pollini più allergenici nei prossimi giorni (granuli per metro cubo, Copernicus CAMS).</p>
+  <div id="polBox"></div>
+ </section>
+ <section id="sole" data-view="aria">
+  <h2>Sole, raggi UV e luna</h2>
+  <div id="sunBox" class="grid2"></div>
+  <div id="uvBox"></div>
+  <div id="moonBox"></div>
+ </section>
+ <section id="neve" data-view="monti">
+  <h2>Neve e montagna</h2>
+  <p class="lead" id="neveLead">Zero termico, quota neve stimata, neve fresca e neve al suolo previste per la località.</p>
+  <div id="neveBox"></div>
+  <div class="excl" id="valBox"></div>
+ </section>
+ <section id="mare" data-view="monti">
+  <h2>Mare</h2>
+  <p class="lead" id="mareLead">Altezza e direzione delle onde, stato del mare, temperatura dell'acqua e vento.</p>
+  <div id="mareBox"></div>
+ </section>
+ <section id="stazioni" data-view="fonti">
+  <h2>Stazioni vicine: osservato e previsto</h2>
+  <p class="lead">Ultimi dati misurati dalle stazioni meteo degli aeroporti vicini (bollettini METAR), confrontati con la nostra previsione media per la stessa ora.</p>
+  <div id="staBox"></div>
+ </section>
+ <section id="affid" data-view="fonti">
+  <h2>Affidabilità delle fonti</h2>
+  <p class="lead">Per ogni modello confronto le previsioni fatte 24 ore prima con la temperatura che c'è stata davvero negli ultimi 7 giorni. I modelli che sbagliano meno contano di più nella media.</p>
+  <label class="chk"><input type="checkbox" id="useW" checked> Usa la media pesata sull'affidabilità</label>
+  <div id="affBox"></div>
+ </section>
+ <section id="app" data-view="fonti">
+  <h2>Notifiche e widget</h2>
+  <div id="appBox"></div>
+ </section>
+ <section id="confronto" data-view="fonti">
   <h2 id="cmpTitle">Domani, fonte per fonte</h2>
   <p class="lead">Minima e massima di domani secondo ciascuna fonte, sulla stessa scala. La riga in grassetto è la media usata nelle previsioni.</p>
   <div class="cmp" id="cmp"></div>
  </section>
 
- <section id="fonti">
+ <section id="fonti" data-view="fonti">
   <h2>Fonti usate</h2>
   <p class="lead">Tutte le fonti sono servizi meteorologici pubblici o dati aperti, scaricati direttamente dal tuo browser a ogni apertura. Nessun dato passa da altri server.</p>
   <div class="src" id="src"></div>
@@ -280,6 +348,13 @@ a{color:var(--cold)}
   </div>
  </section>
 </main>
+<nav class="nav" aria-label="Sezioni">
+ <a href="#oggi" data-n="oggi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>Oggi</a>
+ <a href="#mappa" data-n="mappa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14M15 6v14"/></svg>Mappa</a>
+ <a href="#aria" data-n="aria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Aria e sole</a>
+ <a href="#monti" data-n="monti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l7-12 4 6 3-4 6 10z M2 22c3-1.5 5-1.5 8 0s5 1.5 8 0"/></svg>Monti e mare</a>
+ <a href="#fonti" data-n="fonti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l3 8M16 7.5l-3 8M8.5 6h7"/></svg>Fonti</a>
+</nav>
 
 <footer>
  <div class="wrap ver"><b id="ver">GB Meteo</b> <button type="button" class="btn" id="chk">Controlla aggiornamenti</button> <span id="updMsg"></span></div>
@@ -346,6 +421,8 @@ function icon(cat,night){
 }
 
 /* ---------- helpers ---------- */
+const wmean=a=>{let n=0,d=0;a.forEach(([v,w])=>{if(v!=null){n+=v*w;d+=w}});return d?n/d:null};
+const wOf=id=>(S.w&&document.getElementById('useW')?.checked&&S.w[id])||1;
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
 const r0=x=>x==null?'--':Math.round(x);
@@ -422,6 +499,9 @@ async function load(loc){
  const okN=sources.filter(s=>s.ok).length;
  if(!okN){$('status').textContent='Non riesco a scaricare le previsioni. Controlla la connessione e riprova.';return}
  setTimeout(()=>loadArpav(loc),0);
+ S.vl={};renderChips();route();
+ if(window.GBNative&&GBNative.notifState){try{if(!JSON.parse(GBNative.notifState()).home)GBNative.setHome(loc.name,+loc.lat,+loc.lon)}catch(e){}}
+ S.rel=null;S.w=null;loadRel(loc).then(()=>{if(S.loc===loc){render();if(document.body.dataset.v==='fonti')renderRel()}}).catch(()=>{if(S.loc===loc&&document.body.dataset.v==='fonti')$('affBox').innerHTML='<p class="note">Storico delle previsioni non disponibile ora: uso la media semplice.</p>'});
  $('status').textContent=`Media di ${okN} fonti su ${sources.length}. Aggiornato alle ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.`;
  render();
 }
@@ -429,12 +509,12 @@ async function load(loc){
 /* ---------- aggregation ---------- */
 function isDay(key){if(S.dayMap.has(key))return !!S.dayMap.get(key);const h=+key.slice(11,13);return h>=7&&h<18}
 function hourAgg(key){
- const v=S.sources.filter(s=>s.ok).map(s=>s.hours.get(key)).filter(o=>o&&!o.six);
+ const vs=S.sources.filter(s=>s.ok).map(s=>[s,s.hours.get(key)]).filter(x=>x[1]&&!x[1].six),v=vs.map(x=>x[1]);
  if(!v.length)return null;
- const ts=v.map(o=>o.t),prs=v.filter(o=>o.pr!=null).map(o=>o.pr);
+ const ts=v.map(o=>o.t),tw=wmean(vs.map(([s,o])=>[o.t,wOf(s.id)])),prs=v.filter(o=>o.pr!=null).map(o=>o.pr);
  const wet=prs.length?prs.filter(p=>p>=.1).length/prs.length:0;
  const tsd=sd(ts),pAgree=Math.abs(wet-.5)*2;
- return {n:v.length,t:mean(ts),tmin:Math.min(...ts),tmax:Math.max(...ts),sd:tsd,
+ return {n:v.length,t:tw,tmin:Math.min(...ts),tmax:Math.max(...ts),sd:tsd,
   at:mean(v.filter(o=>o.at!=null).map(o=>o.at)),pr:mean(prs)||0,wet,
   ws:mean(v.filter(o=>o.ws!=null).map(o=>o.ws)),wd:circMean(v.filter(o=>o.wd!=null).map(o=>o.wd)),
   rh:mean(v.filter(o=>o.rh!=null).map(o=>o.rh)),cat:vote(v.map(o=>o.cat),wet),
@@ -459,7 +539,7 @@ function dayAgg(date,need){
  const mx=per.map(x=>x.d.tmax),mn=per.map(x=>x.d.tmin),pr=per.map(x=>x.d.pr).filter(p=>p!=null);
  const wetN=per.filter(x=>x.d.pr!=null?x.d.pr>=1:x.d.wet).length,wet=wetN/per.length;
  const tsd=(sd(mx)+sd(mn))/2;
- return {date,per,n:per.length,tmax:mean(mx),tmin:mean(mn),pr:mean(pr),wetN,wet,sd:tsd,
+ return {date,per,n:per.length,tmax:wmean(per.map(x=>[x.d.tmax,wOf(x.s.id)])),tmin:wmean(per.map(x=>[x.d.tmin,wOf(x.s.id)])),pr:mean(pr),wetN,wet,sd:tsd,
   ws:mean(per.filter(x=>x.s!==ARPAV_SRC).map(x=>x.d.ws)),cat:vote(per.map(x=>x.d.cat),wet),score:(Math.max(0,1-tsd/3)+Math.abs(wet-.5)*2)/2};
 }
 
@@ -919,6 +999,206 @@ async function checkUpdate(manual){
 $('chk').addEventListener('click',()=>checkUpdate(true));
 {let last=0;try{last=+localStorage.getItem('gbmeteo.updchk')||0}catch(e){}if(VER&&Date.now()-last>6*3600e3)setTimeout(()=>checkUpdate(false),4000)}
 
+/* ---------- views (tabs) ---------- */
+const VIEWS=['oggi','mappa','aria','monti','fonti'];
+S.vl={};
+function route(){
+ let v=location.hash.slice(1);if(!VIEWS.includes(v))v='oggi';
+ document.body.dataset.v=v;
+ document.querySelectorAll('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.n===v?'page':'false'));
+ if(v==='mappa'&&map)setTimeout(()=>map.invalidateSize(),60);
+ if(v==='oggi')setTimeout(drawChart,30);
+ loadView(v);
+}
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});
+function loadView(v){
+ const loc=S.loc;if(!loc||S.vl[v]===loc)return;S.vl[v]=loc;
+ const safe=(f,box)=>f(loc).catch(e=>{if(S.loc===loc)$(box).innerHTML='<p class="note">Dati non disponibili ora. Riprova più tardi.</p>'});
+ if(v==='aria'){safe(loadAir,'aqBox');safe(loadSun,'sunBox')}
+ if(v==='monti'){safe(loadSnow,'neveBox');safe(loadSea,'mareBox')}
+ if(v==='fonti'){safe(loadStations,'staBox');renderRel();renderApp()}
+}
+
+/* ---------- saved locations ---------- */
+const sameLoc=(a,b)=>a&&b&&Math.abs(a.lat-b.lat)<.01&&Math.abs(a.lon-b.lon)<.01;
+function getSaved(){try{return JSON.parse(localStorage.getItem('gbmeteo.saved')||'[]')}catch(e){return []}}
+function setSaved(a){try{localStorage.setItem('gbmeteo.saved',JSON.stringify(a))}catch(e){}renderChips()}
+function renderChips(){
+ const sv=getSaved(),cur=S.loc,on=sv.some(x=>sameLoc(x,cur));
+ $('star').setAttribute('aria-pressed',on);$('starT').textContent=on?'Salvata':'Salva';
+ $('chips').innerHTML=sv.map((x,i)=>`<button type="button" class="chip" data-i="${i}" aria-current="${sameLoc(x,cur)}">${esc(x.name)}</button>`).join('');
+}
+$('star').addEventListener('click',()=>{const sv=getSaved(),i=sv.findIndex(x=>sameLoc(x,S.loc));if(i>=0)sv.splice(i,1);else sv.push({name:S.loc.name,admin:S.loc.admin||'',country:S.loc.country||'',lat:+S.loc.lat,lon:+S.loc.lon});setSaved(sv)});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)load(getSaved()[+b.dataset.i])});
+function swipeTo(d){const sv=getSaved();if(sv.length<1)return;let i=sv.findIndex(x=>sameLoc(x,S.loc));i=i<0?0:(i+d+sv.length)%sv.length;load(sv[i])}
+{let x0=null,y0=0;const h=document.querySelector('.hero');
+ h.addEventListener('touchstart',e=>{if(e.target.closest('input,#res,.chips'))return;x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+ h.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))swipeTo(dx<0?1:-1)},{passive:true});}
+
+/* ---------- air quality and pollen ---------- */
+const AQI=[[20,'Buona','#2bb36a'],[40,'Discreta','#8bc34a'],[60,'Moderata','#ffd400'],[80,'Scadente','#ff8c00'],[100,'Molto scadente','#e60000'],[1e9,'Pessima','#8e24aa']];
+const aqiCat=v=>AQI.find(a=>v<=a[0]);
+const POLL=[['grass_pollen','Graminacee',[5,30,100]],['olive_pollen','Olivo',[10,50,200]],['birch_pollen','Betulla',[10,50,200]],['alder_pollen','Ontano',[10,50,200]],['mugwort_pollen','Artemisia',[5,20,50]],['ragweed_pollen','Ambrosia',[5,20,50]]];
+const PLV=[['Assente','#c9d1e3'],['Basso','#2bb36a'],['Medio','#ffd400'],['Alto','#ff8c00'],['Molto alto','#e60000']];
+const plev=(v,t)=>v==null||v<1?0:v<t[0]?1:v<t[1]?2:v<t[2]?3:4;
+async function loadAir(loc){
+ $('aqBox').innerHTML='<p class="note">Carico…</p>';
+ const j=await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${(+loc.lat).toFixed(3)}&longitude=${(+loc.lon).toFixed(3)}&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone,sulphur_dioxide&hourly=european_aqi,${POLL.map(p=>p[0]).join(',')}&timezone=auto&forecast_days=4`);
+ if(S.loc!==loc)return;
+ const c=j.current||{},a=c.european_aqi,ac=a!=null?aqiCat(a):null;
+ const LIM=[['pm2_5','PM2,5',25],['pm10','PM10',50],['nitrogen_dioxide','Biossido di azoto',200],['ozone','Ozono',180],['sulphur_dioxide','Biossido di zolfo',350]];
+ const days={};(j.hourly?.time||[]).forEach((t,i)=>{const d=t.slice(0,10);const o=days[d]||(days[d]={});const v=j.hourly.european_aqi[i];if(v!=null)o.aqi=Math.max(o.aqi||0,v);POLL.forEach(([k])=>{const x=j.hourly[k]?.[i];if(x!=null)o[k]=Math.max(o[k]||0,x)})});
+ const dk=Object.keys(days).slice(0,4);
+ $('aqBox').innerHTML=`<div class="card"><h3>Adesso</h3>${ac?`<div class="kpi" style="color:${ac[2]}">${r0(a)}</div><span class="pill" style="background:${ac[2]}">${ac[1]}</span>`:'<p>Dato non disponibile</p>'}
+  <p class="note">Indice europeo: 0–20 buona, oltre 100 pessima.</p></div>
+  <div class="card"><h3>Inquinanti, adesso</h3>${LIM.map(([k,n,l])=>{const v=c[k];return `<div class="row"><span>${n}</span><span class="tr"><i style="width:${v==null?0:Math.min(100,v/l*100)}%;background:${v!=null&&v>l?'#e60000':'#3d8bff'}"></i></span><span>${v==null?'--':r0(v)} µg/m³</span></div>`}).join('')}<p class="note">La barra arriva al limite europeo di riferimento.</p></div>
+  <div class="card"><h3>Prossimi giorni</h3>${dk.map(d=>{const v=days[d].aqi,k=v!=null?aqiCat(v):null;return `<div class="row"><span>${esc(fmtDate(d).dow)}</span><span class="tr"><i style="width:${v==null?0:Math.min(100,v)}%;background:${k?k[2]:'#ccc'}"></i></span><span>${k?k[1]:'--'}</span></div>`}).join('')}</div>`;
+ const any=dk.some(d=>POLL.some(([k])=>(days[d][k]||0)>=1));
+ $('polBox').innerHTML=!any?'<div class="card"><p>Nessun polline significativo previsto: in questo periodo le piante allergeniche non sono in fioritura, oppure la zona è fuori dalla copertura europea.</p></div>':
+  `<div class="scroll"><table class="dtab"><thead><tr><th>Polline</th>${dk.map(d=>`<th>${esc(fmtDate(d).dow.slice(0,3))}</th>`).join('')}</tr></thead><tbody>${POLL.map(([k,n,t])=>`<tr><td>${n}</td>${dk.map(d=>{const l=plev(days[d][k],t);return `<td><span class="pill" style="background:${PLV[l][1]}">${PLV[l][0]}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- sun, UV, moon ---------- */
+const UVC=[[2,'Basso','#2bb36a'],[5,'Moderato','#ffd400'],[7,'Alto','#ff8c00'],[10,'Molto alto','#e60000'],[1e9,'Estremo','#8e24aa']];
+const uvCat=v=>UVC.find(u=>v<=u[0]+.49);
+const SYN=29.530588853,NM0=Date.UTC(2000,0,6,18,14);
+const moonAge=ms=>(((ms-NM0)/864e5)%SYN+SYN)%SYN;
+const moonName=a=>a<1.85?'Luna nuova':a<5.54?'Luna crescente':a<9.23?'Primo quarto':a<12.92?'Gibbosa crescente':a<16.61?'Luna piena':a<20.30?'Gibbosa calante':a<23.99?'Ultimo quarto':a<27.68?'Luna calante':'Luna nuova';
+function moonSvg(a,size){
+ const r=size/2-2,cx=size/2,cy=size/2,k=(1-Math.cos(2*Math.PI*a/SYN))/2,wax=a<SYN/2,rx=Math.abs(1-2*k)*r;
+ const outer=wax?1:0,inner=k<.5?(wax?0:1):(wax?1:0);
+ return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#3a4466"/><path d="M${cx} ${cy-r}A${r} ${r} 0 0 ${outer} ${cx} ${cy+r}A${rx.toFixed(2)} ${r} 0 0 ${inner} ${cx} ${cy-r}Z" fill="#f4f1de"/></svg>`;
+}
+function nextPhase(target){let a=moonAge(Date.now()),d=(target-a+SYN)%SYN;return Date.now()+d*864e5}
+async function loadSun(loc){
+ $('sunBox').innerHTML='<p class="note">Carico…</p>';
+ const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${(+loc.lat).toFixed(3)}&longitude=${(+loc.lon).toFixed(3)}&daily=sunrise,sunset,daylight_duration,uv_index_max,uv_index_clear_sky_max&hourly=uv_index&timezone=auto&forecast_days=7`);
+ if(S.loc!==loc)return;
+ const D=j.daily,nowK=localKey(Date.now(),j.utc_offset_seconds||S.off),hm2=t=>t?t.slice(11,16):'--';
+ const sr=D.sunrise[0],ss=D.sunset[0],toMin=t=>+t.slice(11,13)*60+ +t.slice(14,16),nm=+nowK.slice(11,13)*60+new Date().getMinutes();
+ const f=Math.max(0,Math.min(1,(nm-toMin(sr))/(toMin(ss)-toMin(sr)))),up=nm>=toMin(sr)&&nm<=toMin(ss);
+ const W=300,H=130,ang=Math.PI*(1-f),sx=150+120*Math.cos(ang),sy=115-100*Math.sin(ang);
+ const dl=D.daylight_duration[0],dlt=dl?`${Math.floor(dl/3600)} h ${Math.round(dl%3600/60)} min`:'--';
+ const tomorrowDiff=D.daylight_duration[1]&&dl?Math.round((D.daylight_duration[1]-dl)/60):null;
+ const uvNow=j.hourly.uv_index[j.hourly.time.indexOf(nowK)],uvMax=D.uv_index_max[0],uc=uvCat(uvMax||0);
+ $('sunBox').innerHTML=`<div class="card"><h3>Alba e tramonto</h3><svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:420px" aria-hidden="true"><path d="M30 115A120 100 0 0 1 270 115" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="5 5"/><line x1="10" y1="115" x2="290" y2="115" stroke="var(--line)"/>${up?`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="11" fill="#ffc21a"/>`:''}<text x="30" y="128" text-anchor="middle" font-size="13" fill="var(--mute)">${hm2(sr)}</text><text x="270" y="128" text-anchor="middle" font-size="13" fill="var(--mute)">${hm2(ss)}</text></svg>
+  <p>Alba <b>${hm2(sr)}</b> · Tramonto <b>${hm2(ss)}</b></p><p>Ore di luce: <b>${dlt}</b>${tomorrowDiff!=null?` · domani ${tomorrowDiff>=0?'+':''}${tomorrowDiff} min`:''}</p></div>
+  <div class="card"><h3>Indice UV</h3><div class="kpi" style="color:${uc[2]}">${uvMax!=null?Math.round(uvMax):'--'}</div><span class="pill" style="background:${uc[2]}">${uc[1]}</span><p>Massimo di oggi${uvNow!=null?`, adesso ${uvNow.toFixed(1).replace('.',',')}`:''}. ${uvMax>=3?'Tra le 11 e le 16 usa crema solare e occhiali.':'Nessuna protezione necessaria.'}</p></div>`;
+ $('uvBox').innerHTML=`<div class="card" style="margin-top:12px"><h3>UV nei prossimi giorni</h3>${D.time.map((d,i)=>{const v=D.uv_index_max[i],c=uvCat(v||0);return `<div class="row"><span>${esc(fmtDate(d).dow)}</span><span class="tr"><i style="width:${Math.min(100,(v||0)/11*100)}%;background:${c[2]}"></i></span><span>${v!=null?Math.round(v)+' '+c[1].toLowerCase():'--'}</span></div>`}).join('')}</div>`;
+ const a=moonAge(Date.now()),ill=Math.round((1-Math.cos(2*Math.PI*a/SYN))/2*100);
+ const fd=ms=>new Date(ms).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+ $('moonBox').innerHTML=`<div class="card" style="margin-top:12px"><h3>Luna</h3><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">${moonSvg(a,84)}<div><b style="font-size:20px">${moonName(a)}</b><p>Illuminata al ${ill}% · età ${a.toFixed(1).replace('.',',')} giorni</p><p>Prossima luna piena: <b>${fd(nextPhase(SYN/2))}</b><br>Prossima luna nuova: <b>${fd(nextPhase(0))}</b></p></div></div>
+  <div class="scroll" style="display:flex;gap:10px;margin-top:10px">${[...Array(8)].map((_,i)=>{const ms=Date.now()+i*864e5,ag=moonAge(ms);return `<div style="text-align:center;flex:none;font-size:13px">${moonSvg(ag,40)}<div>${esc(new Date(ms).toLocaleDateString('it-IT',{weekday:'short',day:'numeric'}))}</div></div>`}).join('')}</div></div>`;
+}
+
+/* ---------- snow and mountain ---------- */
+const VAL=[['AINEVA, bollettini valanghe delle Alpi italiane','https://bollettini.aineva.it/'],['Euregio: Alto Adige, Trentino e Tirolo','https://avalanche.report/'],['Meteomont dei Carabinieri: Appennino e Alpi','https://meteomont.carabinieri.it/'],['EAWS, mappa europea del pericolo valanghe','https://www.avalanches.org/']];
+async function loadSnow(loc){
+ $('neveBox').innerHTML='<p class="note">Carico…</p>';
+ const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${(+loc.lat).toFixed(3)}&longitude=${(+loc.lon).toFixed(3)}&hourly=freezing_level_height,snowfall,snow_depth,precipitation&daily=snowfall_sum,precipitation_sum&timezone=auto&forecast_days=7`);
+ if(S.loc!==loc)return;
+ const H=j.hourly,D=j.daily,el=j.elevation;
+ $('neveLead').textContent=`Zero termico, quota neve stimata, neve fresca e neve al suolo previste per ${loc.name}${el!=null?`, a ${Math.round(el)} m di quota`:''}.`;
+ const rows=D.time.map((d,i)=>{const idx=H.time.map((t,k)=>t.startsWith(d)?k:-1).filter(k=>k>=0);
+  const fl=idx.map(k=>H.freezing_level_height[k]).filter(v=>v!=null),wet=idx.filter(k=>(H.precipitation[k]||0)>=.2).map(k=>H.freezing_level_height[k]).filter(v=>v!=null);
+  const sd=Math.max(0,...idx.map(k=>H.snow_depth[k]||0));
+  return {d,flMin:fl.length?Math.min(...fl):null,flMax:fl.length?Math.max(...fl):null,snowLine:wet.length?Math.max(0,Math.min(...wet)-300):null,sf:D.snowfall_sum[i],sd}});
+ const fm=v=>v==null?'--':Math.round(v/50)*50+' m';
+ $('neveBox').innerHTML=`<div class="scroll"><table class="dtab"><thead><tr><th>Giorno</th><th>Zero termico</th><th>Quota neve</th><th>Neve fresca</th><th>Neve al suolo</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(fmtDate(r.d).dow)}</td><td>${fm(r.flMin)} – ${fm(r.flMax)}</td><td>${r.snowLine==null?'Niente precipitazioni':fm(r.snowLine)}</td><td>${r.sf?r.sf.toFixed(1).replace('.',',')+' cm':'—'}</td><td>${r.sd?Math.round(r.sd*100)+' cm':'—'}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">La quota neve è stimata a circa 300 m sotto lo zero termico nelle ore con precipitazioni. Modello migliore disponibile via Open-Meteo.</p>`;
+ $('valBox').innerHTML=`<h3>Bollettini valanghe</h3><p>I bollettini ufficiali del pericolo valanghe (scala da 1 a 5) sono emessi dai servizi regionali e raccolti qui:</p><ul>${VAL.map(([n,u])=>`<li><a href="${u}">${n}</a></li>`).join('')}</ul>`;
+}
+
+/* ---------- sea ---------- */
+const DOUG=[[0.1,'Calmo'],[0.5,'Quasi calmo'],[1.25,'Poco mosso'],[2.5,'Mosso'],[4,'Molto mosso'],[6,'Agitato'],[9,'Molto agitato'],[14,'Grosso'],[1e9,'Molto grosso']];
+const doug=h=>h==null?'--':DOUG.find(d=>h<=d[0])[1];
+async function loadSea(loc){
+ $('mareBox').innerHTML='<p class="note">Carico…</p>';
+ const lat=+loc.lat,lon=+loc.lon,off=[[0,0],[0,.15],[0,-.15],[.15,0],[-.15,0],[.12,.12],[-.12,.12],[.12,-.12],[-.12,-.12],[0,.35],[0,-.35],[.3,0],[-.3,0]];
+ const la=off.map(o=>(lat+o[0]).toFixed(3)),lo=off.map(o=>(lon+o[1]).toFixed(3));
+ let j=await getJSON(`https://marine-api.open-meteo.com/v1/marine?latitude=${la.join(',')}&longitude=${lo.join(',')}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&daily=wave_height_max,wave_direction_dominant,wave_period_max&timezone=auto&forecast_days=7`);
+ if(S.loc!==loc)return;
+ j=Array.isArray(j)?j:[j];
+ const k=j.findIndex(p=>(p.hourly?.wave_height||[]).some(v=>v!=null));
+ if(k<0){$('mareBox').innerHTML='<div class="card"><p>Questa località è lontana dal mare. Cerca una località sulla costa per vedere onde e temperatura dell\'acqua.</p></div>';return}
+ const p=j[k],H=p.hourly,D=p.daily,dist=Math.round(Math.hypot(off[k][0]*111,off[k][1]*111*Math.cos(lat*Math.PI/180)));
+ const nowK=localKey(Date.now(),p.utc_offset_seconds||S.off),i0=Math.max(0,H.time.indexOf(nowK));
+ const wh=H.wave_height[i0],wd=H.wave_direction[i0],wp=H.wave_period[i0],sst=H.sea_surface_temperature[i0],w=hourAgg(localKey(Date.now(),S.off));
+ $('mareBox').innerHTML=`<div class="grid2"><div class="card"><h3>Adesso</h3><div class="kpi">${wh!=null?wh.toFixed(1).replace('.',','):'--'} m</div><span class="pill" style="background:#9fd3ff">Mare ${doug(wh).toLowerCase()}</span><p>Onde da ${wd!=null?dirName(wd):'--'}, periodo ${wp!=null?wp.toFixed(0):'--'} s${dist?` · punto di mare a circa ${dist} km`:''}</p></div>
+  <div class="card"><h3>Acqua e vento</h3><p>Temperatura dell'acqua: <b>${sst!=null?sst.toFixed(1).replace('.',',')+'°':'--'}</b></p><p>Vento: <b>${w&&w.ws!=null?r0(w.ws)+' km/h ('+r0(w.ws/1.852)+' nodi)':'--'}</b>${w&&w.wd!=null?' da '+dirName(w.wd):''}</p><p class="note">Vento medio delle fonti per la località.</p></div></div>
+  <div class="scroll" style="margin-top:12px"><table class="dtab"><thead><tr><th>Giorno</th><th>Onda massima</th><th>Stato del mare</th><th>Da</th><th>Periodo</th></tr></thead><tbody>${D.time.map((d,i)=>`<tr><td>${esc(fmtDate(d).dow)}</td><td>${D.wave_height_max[i]!=null?D.wave_height_max[i].toFixed(1).replace('.',',')+' m':'--'}</td><td>${doug(D.wave_height_max[i])}</td><td>${D.wave_direction_dominant[i]!=null?dirName(D.wave_direction_dominant[i]):'--'}</td><td>${D.wave_period_max[i]!=null?Math.round(D.wave_period_max[i])+' s':'--'}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">Onde e temperatura dell'acqua: Open-Meteo Marine (modelli ECMWF WAM, Météo-France MFWAM e Copernicus).</p>`;
+}
+
+/* ---------- nearby stations (METAR) ---------- */
+const hav=(a,b,c,d)=>{const R=6371,t=Math.PI/180,x=Math.sin((c-a)*t/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin((d-b)*t/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+async function metar(lat,lon,hours){
+ const b=[lat-1.1,lon-1.5,lat+1.1,lon+1.5].map(x=>x.toFixed(2)).join(','),url=`https://aviationweather.gov/api/data/metar?bbox=${b}&format=json&hours=${hours}`;
+ try{return JSON.parse(await nativeGet(url))}catch(e){return await getJSON(url)}
+}
+const CLD={SKC:'Sereno',CLR:'Sereno',NSC:'Nessuna nube rilevante',CAVOK:'Sereno, ottima visibilità',FEW:'Poche nubi',SCT:'Nubi sparse',BKN:'Molto nuvoloso',OVC:'Coperto'};
+async function loadStations(loc){
+ $('staBox').innerHTML='<p class="note">Carico…</p>';
+ let a;try{a=await metar(+loc.lat,+loc.lon,3)}catch(e){if(S.loc===loc)$('staBox').innerHTML='<p class="note">Il servizio METAR non permette di leggere i dati da una pagina web: li vedi nell\'app Android.</p>';return}
+ if(S.loc!==loc)return;
+ const last={};(a||[]).forEach(m=>{if(m.temp==null)return;const o=last[m.icaoId];if(!o||m.obsTime>o.obsTime)last[m.icaoId]=m});
+ const st=Object.values(last).map(m=>({...m,km:hav(+loc.lat,+loc.lon,m.lat,m.lon)})).filter(m=>m.km<=150).sort((x,y)=>x.km-y.km).slice(0,6);
+ if(!st.length){$('staBox').innerHTML='<div class="card"><p>Nessuna stazione METAR entro 150 km.</p></div>';return}
+ $('staBox').innerHTML=`<div class="grid2">${st.map(m=>{const t=m.obsTime*1000,k=localKey(Math.round(t/3600e3)*3600e3,S.off),f=hourAgg(k),rh=m.dewp!=null?Math.round(100*Math.exp(17.625*m.dewp/(243.04+m.dewp))/Math.exp(17.625*m.temp/(243.04+m.temp))):null;
+  const cl=(m.clouds||[])[0],sky=m.cover?CLD[m.cover]||m.cover:cl?CLD[cl.cover]||cl.cover:'';
+  return `<div class="card"><h3>${esc(String(m.name||m.icaoId).split(',')[0])}</h3><p class="note">${esc(m.icaoId)} · ${Math.round(m.km)} km · ore ${hm(t)}</p><div class="kpi">${r0(m.temp)}°</div>
+   <p>${f?`Previsione media: <b>${r0(f.t)}°</b> (${m.temp-f.t>=0?'+':''}${(m.temp-f.t).toFixed(1).replace('.',',')}°)`:''}</p><p>${rh!=null?`Umidità ${rh}% · `:''}Vento ${m.wspd!=null?r0(m.wspd*1.852)+' km/h':'--'}${m.wgst?` raffiche ${r0(m.wgst*1.852)}`:''}${m.wdir&&m.wdir!=='VRB'?' da '+dirName(+m.wdir):''}</p>${sky?`<p>${esc(sky)}</p>`:''}${m.wxString?`<p>Fenomeni: ${esc(m.wxString)}</p>`:''}</div>`}).join('')}</div>
+  <p class="note">Dati METAR: NOAA Aviation Weather Center.</p>`;
+}
+
+/* ---------- source reliability ---------- */
+async function loadRel(loc){
+ const key='gbmeteo.rel.'+(+loc.lat).toFixed(2)+','+(+loc.lon).toFixed(2);
+ try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&Date.now()-c.at<12*3600e3){S.rel=c;S.w=c.w;return true}}catch(e){}
+ const lat=(+loc.lat).toFixed(3),lon=(+loc.lon).toFixed(3);
+ const u=ids=>`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,temperature_2m_previous_day1&models=${ids.join(',')}&past_days=7&forecast_days=1&timezone=GMT`;
+ const j=await getJSON(u(MODELS.map(m=>m.id))).catch(()=>getJSON(u(CORE)));
+ const H=j.hourly,T=H.time,now=Date.now();
+ let truth=null,how='consensus',station=null;
+ try{const a=await metar(+lat,+lon,168),near={};(a||[]).forEach(m=>{const km=hav(+lat,+lon,m.lat,m.lon);if(km<=30&&m.temp!=null){(near[m.icaoId]=near[m.icaoId]||{km,name:m.name,obs:{}}).obs[new Date(Math.round(m.obsTime/3600)*3600e3).toISOString().slice(0,13)+':00']=m.temp}});
+  const best=Object.entries(near).sort((x,y)=>x[1].km-y[1].km)[0];
+  if(best&&Object.keys(best[1].obs).length>=48){truth=best[1].obs;how='metar';station=String(best[1].name||best[0]).split(',')[0]+' ('+best[0]+')'}}catch(e){}
+ if(!truth){truth={};T.forEach((t,i)=>{const v=MODELS.map(m=>H['temperature_2m_'+m.id]?.[i]).filter(x=>x!=null).sort((a,b)=>a-b);if(v.length)truth[t]=v[Math.floor(v.length/2)]})}
+ const rows=MODELS.map(m=>{const f=H['temperature_2m_previous_day1_'+m.id];if(!f)return null;let e=0,b=0,n=0;
+  T.forEach((t,i)=>{if(Date.parse(t+':00Z')>now)return;const o=truth[t];if(o==null||f[i]==null)return;e+=Math.abs(f[i]-o);b+=f[i]-o;n++});
+  return n>=24?{id:m.id,name:m.name,mae:e/n,bias:b/n,n}:null}).filter(Boolean);
+ if(!rows.length)throw new Error('nodata');
+ rows.forEach(r=>r.raw=1/(r.mae+.3)**2);const avg=mean(rows.map(r=>r.raw));rows.forEach(r=>r.w=r.raw/avg);
+ const w={};rows.forEach(r=>w[r.id]=r.w);
+ S.rel={at:Date.now(),how,station,rows:rows.sort((x,y)=>x.mae-y.mae),w};S.w=w;
+ try{localStorage.setItem(key,JSON.stringify(S.rel))}catch(e){}
+ return true;
+}
+function renderRel(){
+ const r=S.rel;if(!r){$('affBox').innerHTML='<p class="note">Sto calcolando l\'affidabilità…</p>';return}
+ const mx=Math.max(...r.rows.map(x=>x.w));
+ $('affBox').innerHTML=`<p class="note">Confronto con ${r.how==='metar'?`le temperature misurate dalla stazione ${esc(r.station)}`:'la stima più recente di tutti i modelli (non c\'è una stazione entro 30 km)'}, ultimi 7 giorni. Errore medio sulla previsione fatta 24 ore prima.</p>
+  ${r.rows.map(x=>`<div class="row"><span>${esc(x.name)}</span><span class="tr"><i style="width:${(x.w/mx*100).toFixed(0)}%;background:var(--sky)"></i></span><span>±${x.mae.toFixed(1).replace('.',',')}°</span></div>`).join('')}
+  <p class="note">La barra è il peso nella media. MET Norway e ARPAV non hanno uno storico pubblico delle previsioni: hanno peso medio.</p>`;
+}
+$('useW').addEventListener('change',()=>render());
+
+/* ---------- notifications and widget (Android) ---------- */
+function renderApp(){
+ const N=window.GBNative;
+ if(!(N&&N.notifState)){$('appBox').innerHTML='<div class="card"><p>Le notifiche per pioggia in arrivo e allerte, e il widget per la schermata home, funzionano nell\'app Android di GB Meteo.</p></div>';return}
+ let st={};try{st=JSON.parse(N.notifState())}catch(e){}
+ $('appBox').innerHTML=`<div class="card"><h3>Località per notifiche e widget</h3><p><b>${esc(st.home||'nessuna')}</b></p><button type="button" class="btn2" id="setHome">Usa ${esc(S.loc.name)}</button></div>
+  <div class="card" style="margin-top:12px"><h3>Notifiche</h3>
+   <label class="chk"><input type="checkbox" id="nRain"${st.rain?' checked':''}> Avvisami quando sta per piovere (entro un'ora)</label>
+   <label class="chk"><input type="checkbox" id="nAlert"${st.alerts?' checked':''}> Avvisami per le allerte della Protezione Civile</label>
+   <p class="note">${st.perm===false?'Android non ha ancora dato il permesso per le notifiche: te lo chiederà quando ne attivi una. ':''}Il controllo avviene circa ogni 30 minuti, anche ad app chiusa.</p></div>
+  <div class="card" style="margin-top:12px"><h3>Widget</h3><p>Tieni premuto su uno spazio vuoto della schermata home, scegli <b>Widget</b> e poi <b>GB Meteo</b>. Mostra temperatura, cielo e le prossime ore della località scelta qui sopra.</p></div>`;
+ $('setHome').onclick=()=>{N.setHome(S.loc.name,+S.loc.lat,+S.loc.lon);renderApp()};
+ const upd=()=>{N.setNotify($('nRain').checked,$('nAlert').checked);setTimeout(renderApp,800)};
+ $('nRain').onchange=upd;$('nAlert').onchange=upd;
+}
+
 /* ---------- geolocation ---------- */
 $('geo').addEventListener('click',()=>{
  if(!navigator.geolocation){$('status').textContent='Questo browser non permette la geolocalizzazione. Cerca la località per nome.';return}
@@ -934,6 +1214,7 @@ $('geo').addEventListener('click',()=>{
 /* ---------- start ---------- */
 let start={name:'Roma',admin:'Lazio',country:'Italia',lat:41.8919,lon:12.5113};
 try{const s=JSON.parse(localStorage.getItem('gbmeteo.loc')||'null');if(s&&s.lat!=null)start=s}catch(e){}
+route();
 load(start).catch(e=>{$('status').textContent='Errore imprevisto: '+e.message});
 setInterval(()=>{if(S.loc&&document.visibilityState==='visible')load(S.loc)},30*60e3);
 }

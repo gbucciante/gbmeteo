@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        WeatherCore.schedule(this);
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl("https://" + HOST + "/assets/index.html");
     }
@@ -86,6 +87,40 @@ public class MainActivity extends Activity {
         public String version() { return BuildConfig.VERSION_NAME; }
 
         @JavascriptInterface
+        public void setHome(String name, double lat, double lon) {
+            WeatherCore.prefs(MainActivity.this).edit().putString("home_name", name)
+                    .putString("home_lat", String.valueOf(lat)).putString("home_lon", String.valueOf(lon)).apply();
+            WeatherCore.schedule(MainActivity.this);
+            WeatherCore.runNow(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setNotify(boolean rain, boolean alerts) {
+            WeatherCore.prefs(MainActivity.this).edit().putBoolean("notify_rain", rain).putBoolean("notify_alerts", alerts)
+                    .putLong("last_alert_check", 0).apply();
+            if ((rain || alerts) && android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2));
+            }
+            WeatherCore.schedule(MainActivity.this);
+            WeatherCore.runNow(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String notifState() {
+            android.content.SharedPreferences p = WeatherCore.prefs(MainActivity.this);
+            JSONObject o = new JSONObject();
+            try {
+                o.put("home", p.getString("home_name", ""));
+                o.put("rain", p.getBoolean("notify_rain", false));
+                o.put("alerts", p.getBoolean("notify_alerts", false));
+                o.put("perm", android.os.Build.VERSION.SDK_INT < 33
+                        || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+            } catch (Exception ignored) { }
+            return o.toString();
+        }
+
+        @JavascriptInterface
         public void get(final String url, final String callbackId) {
             new Thread(() -> {
                 String body = null, error = null;
@@ -93,7 +128,7 @@ public class MainActivity extends Activity {
                     URL u = new URL(url);
                     String host = u.getHost();
                     boolean radar = host.equals("radar-api.protezionecivile.it");
-                    if (!"https".equals(u.getProtocol()) || !(radar || host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
+                    if (!"https".equals(u.getProtocol()) || !(radar || host.equals("aviationweather.gov") || host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
                         throw new Exception("host non permesso");
                     }
                     HttpURLConnection c = (HttpURLConnection) u.openConnection();
@@ -137,7 +172,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (geoCallback != null) {
+        if (requestCode == 1 && geoCallback != null) {
             geoCallback.invoke(geoOrigin, hasLocation(), false);
             geoCallback = null;
         }
