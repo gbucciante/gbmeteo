@@ -29,10 +29,34 @@ public class MainActivity extends Activity {
     private WebView web;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
+    private long lastRebuild;
+    private int rebuilds;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        installCrashLog(this);
+        buildWeb(savedInstanceState);
+        try { WeatherCore.schedule(this); } catch (Throwable t) { WeatherCore.logError(this, "schedule", t); }
+    }
+
+    /** Records any crash so the next launch can show what went wrong instead of failing silently. */
+    static void installCrashLog(final android.content.Context ctx) {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (prev instanceof CrashLog) return;
+        Thread.setDefaultUncaughtExceptionHandler(new CrashLog(ctx.getApplicationContext(), prev));
+    }
+
+    static final class CrashLog implements Thread.UncaughtExceptionHandler {
+        final android.content.Context c; final Thread.UncaughtExceptionHandler prev;
+        CrashLog(android.content.Context c, Thread.UncaughtExceptionHandler prev) { this.c = c; this.prev = prev; }
+        @Override public void uncaughtException(Thread t, Throwable e) {
+            try { WeatherCore.logError(c, "crash " + t.getName(), e); } catch (Throwable ignored) { }
+            if (prev != null) prev.uncaughtException(t, e);
+        }
+    }
+
+    private void buildWeb(Bundle savedInstanceState) {
         web = new WebView(this);
         setContentView(web);
 
@@ -50,6 +74,23 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                WeatherCore.logError(MainActivity.this, "webview " + (detail.didCrash() ? "crash" : "memoria esaurita"), null);
+                long now = System.currentTimeMillis();
+                if (now - lastRebuild < 20000) rebuilds++; else rebuilds = 0;
+                lastRebuild = now;
+                if (view == web && rebuilds < 3) {
+                    ((android.view.ViewGroup) view.getParent()).removeView(view);
+                    view.destroy();
+                    web = null;
+                    buildWeb(null);
+                } else if (view == web) {
+                    finish();
+                }
+                return true;
             }
 
             @Override
@@ -76,9 +117,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        WeatherCore.schedule(this);
-        if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl("https://" + HOST + "/assets/index.html");
+        if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) return;
+        web.loadUrl("https://" + HOST + "/assets/index.html");
     }
 
     /** Small bridge for the page: app version, and downloads from sites that block browser pages (CORS). */
@@ -90,8 +130,7 @@ public class MainActivity extends Activity {
         public void setHome(String name, double lat, double lon) {
             WeatherCore.prefs(MainActivity.this).edit().putString("home_name", name)
                     .putString("home_lat", String.valueOf(lat)).putString("home_lon", String.valueOf(lon)).apply();
-            WeatherCore.schedule(MainActivity.this);
-            WeatherCore.runNow(MainActivity.this);
+            safeRun();
         }
 
         @JavascriptInterface
@@ -102,9 +141,19 @@ public class MainActivity extends Activity {
                     && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2));
             }
-            WeatherCore.schedule(MainActivity.this);
-            WeatherCore.runNow(MainActivity.this);
+            safeRun();
         }
+
+        private void safeRun() {
+            try { WeatherCore.schedule(MainActivity.this); WeatherCore.runNow(MainActivity.this); }
+            catch (Throwable t) { WeatherCore.logError(MainActivity.this, "job", t); }
+        }
+
+        @JavascriptInterface
+        public String lastError() { return WeatherCore.prefs(MainActivity.this).getString("last_error", ""); }
+
+        @JavascriptInterface
+        public void clearError() { WeatherCore.prefs(MainActivity.this).edit().remove("last_error").apply(); }
 
         @JavascriptInterface
         public String notifState() {
@@ -159,7 +208,7 @@ public class MainActivity extends Activity {
                 }
                 final String js = "window.__gbNative&&window.__gbNative(" + JSONObject.quote(callbackId) + "," +
                         (body == null ? "null" : JSONObject.quote(body)) + "," + (error == null ? "null" : JSONObject.quote(error)) + ")";
-                runOnUiThread(() -> web.evaluateJavascript(js, null));
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
             }).start();
         }
     }
@@ -181,12 +230,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        web.saveState(outState);
+        if (web != null) web.saveState(outState);
     }
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 }

@@ -8,8 +8,8 @@ public class WeatherJob extends JobService {
     @Override
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
-            try { WeatherCore.run(getApplicationContext()); } catch (Exception ignored) { }
-            jobFinished(params, false);
+            try { WeatherCore.run(getApplicationContext()); } catch (Throwable t) { if (!(t instanceof java.io.IOException)) WeatherCore.logError(getApplicationContext(), "job", t); }
+            try { jobFinished(params, false); } catch (Throwable ignored) { }
         }).start();
         return true;
     }

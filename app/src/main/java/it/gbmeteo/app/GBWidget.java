@@ -8,13 +8,11 @@ import android.content.Context;
 public class GBWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
-        WeatherCore.schedule(c);
-        WeatherCore.runNow(c);
+        try { WeatherCore.schedule(c); WeatherCore.runNow(c); } catch (Throwable t) { WeatherCore.logError(c, "widget", t); }
     }
 
     @Override
     public void onEnabled(Context c) {
-        WeatherCore.schedule(c);
-        WeatherCore.runNow(c);
+        try { WeatherCore.schedule(c); WeatherCore.runNow(c); } catch (Throwable t) { WeatherCore.logError(c, "widget", t); }
     }
 }

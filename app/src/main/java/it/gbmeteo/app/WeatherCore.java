@@ -36,6 +36,20 @@ public final class WeatherCore {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("gbmeteo", Context.MODE_PRIVATE); }
 
+    /** Keeps the last error (with time and stack) so the app can show it and GB can send it. */
+    static void logError(Context c, String where, Throwable t) {
+        StringBuilder sb = new StringBuilder(new SimpleDateFormat("dd/MM HH:mm", Locale.ITALY).format(new Date()))
+                .append(" v").append(BuildConfig.VERSION_NAME).append(" Android ").append(Build.VERSION.RELEASE)
+                .append(" ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n").append(where);
+        if (t != null) {
+            java.io.StringWriter w = new java.io.StringWriter();
+            t.printStackTrace(new java.io.PrintWriter(w));
+            String st = w.toString();
+            sb.append("\n").append(st.length() > 3000 ? st.substring(0, 3000) : st);
+        }
+        prefs(c).edit().putString("last_error", sb.toString()).commit();
+    }
+
     static void schedule(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null || js.getPendingJob(JOB_PERIODIC) != null) return;

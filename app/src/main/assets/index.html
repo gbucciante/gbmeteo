@@ -192,6 +192,8 @@ a{color:var(--cold)}
 .rain2{display:none;grid-column:1/3;grid-row:2;color:var(--drop);font-size:13px;font-weight:600}
 @media(prefers-reduced-motion:no-preference){.d,.h{transition:outline-color .15s}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px}}
+.errbox{margin:12px;padding:12px 14px;border-radius:14px;background:#fff3e0;color:#5a3500;font-size:14px;position:relative;z-index:50}
+.errbox pre{white-space:pre-wrap;font-size:11px;max-height:160px;overflow:auto;background:#fff;padding:8px;border-radius:8px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -759,17 +761,17 @@ function pastTimes(mins,radarT){
  const last=radarT||Math.floor((Date.now()-35*60e3)/(c*60e3))*c*60e3,out=[];
  for(let x=0;x<=mins;x+=step)out.unshift(last-x*60e3);return out;
 }
-/* frame cache: a layer per satellite time, kept in memory (max 60) so switching between 1, 3, 6, 12 and 24 hours reuses images already downloaded */
+/* frame cache: a layer per satellite time, kept in memory (max 30) so switching between 1, 3, 6, 12 and 24 hours reuses images already downloaded */
 const FCACHE=new Map();
 function frameLayer(t){
  const rad=A.src==='radar',key=(rad?'radar:'+rProd():cloudLayerName)+'|'+t;let l=FCACHE.get(key);
  if(l){FCACHE.delete(key);FCACHE.set(key,l);return l}
- l=rad?L.tileLayer.wms(RWMS,radarOpts({opacity:0,className:'cf',keepBuffer:6,updateWhenZooming:false,time:new Date(t).toISOString()}))
-  :L.tileLayer.wms(WMS,{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:0,className:'cf',keepBuffer:6,updateWhenZooming:false,time:new Date(t).toISOString().slice(0,19)+'Z'});
+ l=rad?L.tileLayer.wms(RWMS,radarOpts({opacity:0,className:'cf',keepBuffer:2,updateWhenZooming:false,time:new Date(t).toISOString()}))
+  :L.tileLayer.wms(WMS,{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:0,className:'cf',keepBuffer:2,updateWhenZooming:false,time:new Date(t).toISOString().slice(0,19)+'Z'});
  l.on('tileerror',()=>{l._err=(l._err||0)+1});
  l._busy=0;l.on('loading',()=>{l._busy=1;bufState()});l.on('load',()=>{l._busy=0;bufState()});
  FCACHE.set(key,l);
- while(FCACHE.size>60){const [k,old]=FCACHE.entries().next().value;if(A.frames.some(f=>f.l===old))break;old.remove();FCACHE.delete(k)}
+ while(FCACHE.size>30){const [k,old]=FCACHE.entries().next().value;if(A.frames.some(f=>f.l===old))break;old.remove();FCACHE.delete(k)}
  return l;
 }
 function bufState(){
@@ -1215,6 +1217,15 @@ $('geo').addEventListener('click',()=>{
 let start={name:'Roma',admin:'Lazio',country:'Italia',lat:41.8919,lon:12.5113};
 try{const s=JSON.parse(localStorage.getItem('gbmeteo.loc')||'null');if(s&&s.lat!=null)start=s}catch(e){}
 route();
+(function showLastError(){
+ let e='';try{e=window.GBNative&&GBNative.lastError?GBNative.lastError():''}catch(x){}
+ if(!e)return;
+ const d=document.createElement('div');d.className='errbox';
+ d.innerHTML='<b>L\'app si è chiusa per un errore.</b> Puoi copiare i dettagli e mandarmeli, così lo correggo.<pre></pre><button type="button" class="btn2" id="errCopy">Copia i dettagli</button> <button type="button" class="btn2" id="errClose">Chiudi</button>';
+ d.querySelector('pre').textContent=e;document.body.prepend(d);
+ $('errCopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(e).then(()=>{$('errCopy').textContent='Copiato'}).catch(()=>{})};
+ $('errClose').onclick=()=>{try{GBNative.clearError()}catch(x){}d.remove()};
+})();
 load(start).catch(e=>{$('status').textContent='Errore imprevisto: '+e.message});
 setInterval(()=>{if(S.loc&&document.visibilityState==='visible')load(S.loc)},30*60e3);
 }
