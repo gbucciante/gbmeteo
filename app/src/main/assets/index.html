@@ -59,6 +59,34 @@ button{cursor:pointer}
 section{padding:34px 0 8px}
 .lead{color:var(--mute);margin:0 0 16px;max-width:70ch}
 #chart{width:100%;height:210px;display:block}
+.week{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 10px}
+.wd-card{flex:0 0 96px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px 9px;border-radius:16px;border:2px solid transparent;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.wd-card[aria-selected=true]{border-color:var(--sky);background:linear-gradient(180deg,rgba(47,108,255,.14),var(--panel))}
+.wd-card svg{width:58px;height:58px}
+.wd-card .wn{font:700 16px Archivo,sans-serif;text-transform:capitalize}
+.wd-card .wdt{font-size:12px;color:var(--mute)}
+.wd-card .wt{display:flex;gap:8px;align-items:baseline;font-size:15px}
+.wd-card .wt b{font:700 20px Archivo,sans-serif}
+.wd-card .wr{font-size:13px;color:var(--drop);font-weight:600}
+.wd-card .ww{font-size:11px;color:var(--mute)}
+.drop{display:inline-block;width:7px;height:9px;background:var(--drop);border-radius:50% 50% 50% 50%/60% 60% 40% 40%;margin-right:3px}
+.dayhead{display:flex;gap:12px;align-items:center;background:var(--panel);border-radius:16px;padding:10px 14px;margin:6px 0 8px;scroll-margin-top:12px}
+.dayhead svg{width:56px;height:56px}.dayhead h3{margin:0 0 2px;font:700 18px Archivo,sans-serif}.dayhead p{margin:0;font-size:14px}
+.lead.small{font-size:12px;margin:2px 0 8px}
+.hlist{display:flex;flex-direction:column;background:var(--panel);border-radius:16px;overflow:hidden}
+.hrow{display:grid;grid-template-columns:44px 38px 1fr 62px 62px 66px;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid var(--line);font-size:14px}
+.hrow:first-child{border-top:0}
+.hrow.hhead{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px}
+.hrow.now{background:rgba(47,108,255,.10)}
+.hrow svg{width:36px;height:36px}
+.hrow small{display:block;font-size:11px;color:var(--mute);font-weight:400}
+.hrow .ht{font-weight:700}
+.hrow .htp b{font:700 18px Archivo,sans-serif}
+.hrow .hpr{color:var(--drop);font-weight:600}
+.hrow .hw{display:flex;flex-wrap:wrap;align-items:center;gap:0 3px}
+.hrow .hw small{flex-basis:100%}
+.warr{width:14px;height:14px;color:var(--ink)}
+@media(max-width:420px){.hrow{grid-template-columns:38px 34px 1fr 52px 52px 58px;gap:4px;padding:6px 8px;font-size:13px}.hrow .hd small{display:none}}
 .hours{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
 .h{flex:0 0 78px;scroll-snap-align:start;background:var(--panel);border-radius:14px;padding:10px 6px;text-align:center;font-size:14px}
 .h.day0{box-shadow:inset 3px 0 0 var(--sky)}
@@ -231,15 +259,16 @@ a{color:var(--cold)}
 
 <main class="wrap">
  <section id="orario" data-view="oggi">
-  <h2>Ora per ora</h2>
-  <p class="lead">Scegli le prossime 48 ore o un giorno. La linea è la temperatura media; la fascia va dalla fonte più fredda alla più calda: più è stretta, più le fonti sono d'accordo. Le barre blu sono la pioggia media in mm, la percentuale è la quota di fonti che prevede pioggia in quell'ora.</p>
-  <div class="tabs" id="tabs" role="tablist" aria-label="Periodo"></div>
+  <h2>Previsioni della settimana</h2>
+  <div class="week" id="tabs" role="tablist" aria-label="Giorni"></div>
+  <div class="dayhead" id="dayHead"></div>
   <svg id="chart" role="img" aria-label="Temperatura media e intervallo tra le fonti"></svg>
-  <div class="hours" id="hours"></div>
+  <p class="lead small">La linea è la temperatura media, la fascia va dalla fonte più fredda alla più calda. Le barre blu sono la pioggia in mm.</p>
+  <div class="hlist" id="hours"></div>
  </section>
 
  <section id="settimana" data-view="oggi">
-  <h2>Prossimi 7 giorni</h2>
+  <h2>Confronto tra le fonti, giorno per giorno</h2>
   <p class="lead">Minime e massime sono la media delle fonti. «Pioggia» indica quante fonti prevedono almeno 1 mm nella giornata. Tocca un giorno per vedere cosa dice ogni fonte.</p>
   <div class="days" id="days"></div>
  </section>
@@ -583,19 +612,32 @@ function render(){
   const st=s.ok?(d?`Domani: ${r0(d.d.tmin)}° / ${r0(d.d.tmax)}°`+(d.d.pr!=null?`, ${d.d.pr.toFixed(1).replace('.',',')} mm`:''):'Dati disponibili solo per alcune ore'):esc(s.err||'Non disponibile');
   return `<div class="s"><h3><i class="dot${s.ok?'':' off'}"></i>${esc(s.name)}</h3><p>${esc(s.org)}</p><p>${esc(s.res)}</p><p>${st}</p></div>`}).join('');
 }
+function windArrow(wd){return wd==null?'':`<svg class="warr" viewBox="0 0 20 20" style="transform:rotate(${Math.round(wd+180)}deg)" aria-hidden="true"><path d="M10 2l5 12-5-3-5 3z" fill="currentColor"/></svg>`}
+const fmtMm=v=>v.toFixed(1).replace('.',',');
 function renderHourly(){
  const nowMs=Date.now(),nowKey=localKey(nowMs,S.off),today=nowKey.slice(0,10);
- const dates=(S.ds||[]).map(d=>d.date);
- if(S.sel!=='next'&&!dates.includes(S.sel))S.sel='next';
- $('tabs').innerHTML=[['next','Prossime 48 ore'],...dates.map(d=>[d,d===today?'Oggi':fmtDate(d).dow.slice(0,3)+' '+fmtDate(d).dm.split(' ')[0]])]
-  .map(([v,l])=>`<button type="button" class="tab" role="tab" data-v="${v}" aria-selected="${S.sel===v}">${esc(l)}</button>`).join('');
- let keys=[];
- if(S.sel==='next')for(let i=0;i<48;i++)keys.push(localKey(nowMs+i*3600e3,S.off));
- else for(let i=0;i<24;i++){const k=S.sel+'T'+String(i).padStart(2,'0')+':00';if(S.sel!==today||k>=nowKey)keys.push(k)}
+ const ds=S.ds||[],dates=ds.map(d=>d.date);
+ if(!dates.includes(S.sel))S.sel=dates[0]||today;
+ $('tabs').innerHTML=ds.map(d=>{const f=fmtDate(d.date),sel=S.sel===d.date;
+  return `<button type="button" class="wd-card" role="tab" data-v="${d.date}" aria-selected="${sel}">
+   <span class="wn">${d.date===today?'Oggi':esc(f.dow.slice(0,3))}</span><span class="wdt">${f.dm}</span>
+   ${icon(d.cat,false)}
+   <span class="wt"><b class="hi">${r0(d.tmax)}°</b><span class="lo">${r0(d.tmin)}°</span></span>
+   <span class="wr">${d.wet>=.15?'<i class="drop"></i>'+Math.round(d.wet*100)+'%':'&nbsp;'}</span>
+   <span class="ww">${d.ws!=null?r0(d.ws)+' km/h':''}</span></button>`}).join('');
+ const keys=[];for(let i=0;i<24;i++){const k=S.sel+'T'+String(i).padStart(2,'0')+':00';if(S.sel!==today||k.slice(0,13)>=nowKey.slice(0,13))keys.push(k)}
  const hrs=[];keys.forEach(k=>{const a=hourAgg(k);if(a)hrs.push({k,...a})});
  S.hrs=hrs;
- $('hours').innerHTML=hrs.length?hrs.map((h,i)=>`<div class="h${h.k.slice(11,13)==='00'&&i>0?' day0':''}"><div>${h.k===nowKey?'Ora':h.k.slice(11,13)==='00'&&S.sel==='next'?fmtDate(h.k.slice(0,10)).dow.slice(0,3):h.k.slice(11,16)}</div>${icon(h.cat,!isDay(h.k))}<b class="num">${r0(h.t)}°</b><div class="sp">${r0(h.tmin)}…${r0(h.tmax)}°</div><div class="rp">${h.wet>=.15?Math.round(h.wet*100)+'%':'&nbsp;'}</div><div class="wd">${h.pr>=.05?h.pr.toFixed(1).replace('.',',')+' mm':'&nbsp;'}</div><div class="wd">${h.ws!=null?r0(h.ws)+' km/h'+(h.wd!=null?' '+dirName(h.wd):''):''}</div><div class="sp">${h.n} fonti</div></div>`).join(''):'<p>Nessun dato orario per questo giorno.</p>';
- $('hours').scrollLeft=0;
+ const d=ds.find(x=>x.date===S.sel);
+ if(d){const f=fmtDate(d.date);
+  $('dayHead').innerHTML=`<div class="dh-ico">${icon(d.cat,false)}</div><div><h3>${d.date===today?'Oggi, '+esc(f.dow.toLowerCase()):esc(f.dow)} ${esc(f.dm.toLowerCase())}</h3><p>${CAT[d.cat]}. Minima <b class="lo">${r0(d.tmin)}°</b>, massima <b class="hi">${r0(d.tmax)}°</b>. ${d.wetN?'Pioggia '+fmtMm(d.pr)+' mm, prevista da '+d.wetN+' fonti su '+d.n:'Niente pioggia per '+(d.n-d.wetN)+' fonti su '+d.n}.</p></div>`}
+ else $('dayHead').innerHTML='';
+ $('hours').innerHTML=hrs.length?`<div class="hrow hhead"><span>Ora</span><span></span><span>Cielo</span><span>Temp.</span><span>Pioggia</span><span>Vento</span></div>`+hrs.map(h=>`<div class="hrow${h.k.slice(0,13)===nowKey.slice(0,13)?' now':''}">
+  <span class="ht">${h.k.slice(0,13)===nowKey.slice(0,13)?'Ora':h.k.slice(11,16)}</span>${icon(h.cat,!isDay(h.k))}
+  <span class="hd">${CAT[h.cat]}<small>${h.at!=null?'Percepita '+r0(h.at)+'°':''}${h.rh!=null?' · Umidità '+r0(h.rh)+'%':''}</small></span>
+  <span class="htp"><b>${r0(h.t)}°</b><small>${r0(h.tmin)}…${r0(h.tmax)}°</small></span>
+  <span class="hpr">${h.pr>=.05?fmtMm(h.pr)+' mm':'—'}<small>${h.wet>=.15?Math.round(h.wet*100)+'%':''}</small></span>
+  <span class="hw">${windArrow(h.wd)}${h.ws!=null?r0(h.ws):'--'}<small>km/h${h.wd!=null?' · da '+dirName(h.wd):''}</small></span></div>`).join(''):'<p>Nessun dato orario per questo giorno.</p>';
  drawChart();
 }
 function renderDays(){
@@ -647,7 +689,7 @@ $('res').addEventListener('click',e=>{const b=e.target.closest('button[data-i]')
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('res').innerHTML=''});
 document.addEventListener('click',e=>{if(!e.target.closest('#f'))$('res').innerHTML=''});
 function pick(r){$('res').innerHTML='';$('q').value='';load(r)}
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;S.sel=b.dataset.v;renderHourly()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('.wd-card');if(!b)return;S.sel=b.dataset.v;renderHourly();$('dayHead').scrollIntoView({behavior:'smooth',block:'start'})});
 $('days').addEventListener('click',e=>{const hb=e.target.closest('[data-hours]');if(hb){S.sel=hb.dataset.hours;renderHourly();$('orario').scrollIntoView({behavior:'smooth'});return}const b=e.target.closest('.d');if(!b)return;S.open=S.open===b.dataset.d?null:b.dataset.d;renderDays()});
 
 /* ---------- map ---------- */
