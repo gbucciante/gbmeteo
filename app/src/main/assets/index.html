@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0b1020);--ink:light-dark(#10162b,#e8ecf7);--mute:light-dark(#5a6482,#9aa6c6);
@@ -65,6 +66,18 @@ section{padding:34px 0 8px}
 .h b{font:700 20px Archivo,sans-serif;display:block}
 .h .sp{color:var(--mute);font-size:13px}
 .h .rp{color:var(--drop);font-weight:600}
+.h .wd{color:var(--mute);font-size:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px}
+.tab{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600}
+.tab[aria-selected=true]{background:var(--sky);border-color:var(--sky);color:#fff}
+.mapbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px}
+.mapbar label{display:flex;align-items:center;gap:8px;min-height:44px}
+.mapbar input[type=checkbox]{width:22px;height:22px;accent-color:var(--sky)}
+.mapbar input[type=range]{width:140px;accent-color:var(--sky)}
+.btn2{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:600}
+#map{height:min(70vh,560px);border-radius:14px;background:var(--panel);z-index:0}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+.dbtn{margin-top:10px}
 .days{display:grid;gap:6px}
 .d{display:grid;grid-template-columns:7.5em 52px minmax(0,1fr) 7.2em 6.4em;gap:12px;align-items:center;background:var(--panel);border:0;color:inherit;border-radius:14px;padding:10px 14px;text-align:left;width:100%;min-height:64px}
 .d:hover{outline:2px solid var(--line)}
@@ -148,9 +161,10 @@ a{color:var(--cold)}
 
 <main class="wrap">
  <section id="orario">
-  <h2>Prossime 48 ore</h2>
-  <p class="lead">La linea è la temperatura media; la fascia mostra la più bassa e la più alta prevista dalle diverse fonti. Più è stretta, più le fonti sono d'accordo. Le barre blu sono la pioggia media in mm.</p>
-  <svg id="chart" role="img" aria-label="Temperatura media e intervallo tra le fonti nelle prossime 48 ore"></svg>
+  <h2>Ora per ora</h2>
+  <p class="lead">Scegli le prossime 48 ore o un giorno. La linea è la temperatura media; la fascia va dalla fonte più fredda alla più calda: più è stretta, più le fonti sono d'accordo. Le barre blu sono la pioggia media in mm, la percentuale è la quota di fonti che prevede pioggia in quell'ora.</p>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Periodo"></div>
+  <svg id="chart" role="img" aria-label="Temperatura media e intervallo tra le fonti"></svg>
   <div class="hours" id="hours"></div>
  </section>
 
@@ -158,6 +172,18 @@ a{color:var(--cold)}
   <h2>Prossimi 7 giorni</h2>
   <p class="lead">Minime e massime sono la media delle fonti. «Pioggia» indica quante fonti prevedono almeno 1 mm nella giornata. Tocca un giorno per vedere cosa dice ogni fonte.</p>
   <div class="days" id="days"></div>
+ </section>
+
+ <section id="satellite">
+  <h2>Satellite</h2>
+  <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. «Nuvole ora» sovrappone l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde.</p>
+  <div class="mapbar">
+   <label class="chk"><input type="checkbox" id="clouds" checked> Nuvole ora (Meteosat)</label>
+   <label class="op">Intensità nuvole <input type="range" id="op" min="10" max="100" value="60"></label>
+   <button type="button" class="btn2" id="recenter">Centra sulla località</button>
+  </div>
+  <div id="map"></div>
+  <p class="note" id="mapNote"></p>
  </section>
 
  <section id="confronto">
@@ -182,21 +208,30 @@ a{color:var(--cold)}
 </main>
 
 <footer>
- <div class="wrap">Dati: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) con i modelli di ECMWF, DWD, ItaliaMeteo-ARPAE, Météo-France, NOAA, Met Office ed Environment Canada; <a href="https://api.met.no/">MET Norway</a> (CC BY 4.0); ricerca località GeoNames tramite Open-Meteo. Le previsioni sono una media automatica e non sostituiscono gli avvisi ufficiali della Protezione Civile.</div>
+ <div class="wrap">Dati: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) con i modelli di ECMWF, DWD, ItaliaMeteo-ARPAE, MeteoSvizzera, Météo-France, KNMI, DMI, ČHMÚ, Met Office, NOAA, Environment Canada, JMA e CMA; satellite <a href="https://view.eumetsat.int/">EUMETSAT</a>; foto aerea Esri World Imagery; <a href="https://api.met.no/">MET Norway</a> (CC BY 4.0); ricerca località GeoNames tramite Open-Meteo. Le previsioni sono una media automatica e non sostituiscono gli avvisi ufficiali della Protezione Civile.</div>
 </footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MODELS=[
  {id:'ecmwf_ifs025',name:'ECMWF IFS',org:'Centro Europeo per le previsioni a medio termine',res:'≈25 km, 15 giorni'},
+ {id:'ecmwf_aifs025_single',name:'ECMWF AIFS',org:'Centro Europeo, modello a intelligenza artificiale',res:'≈25 km, 15 giorni'},
  {id:'icon_seamless',name:'ICON',org:'DWD, servizio meteorologico tedesco',res:'2–13 km'},
  {id:'italia_meteo_arpae_icon_2i',name:'ICON-2I',org:'ItaliaMeteo e ARPAE Emilia-Romagna',res:'2 km, 3 giorni, solo Italia'},
+ {id:'meteoswiss_icon_ch2',name:'ICON-CH2',org:'MeteoSvizzera',res:'2 km, 5 giorni, Alpi e Nord Italia'},
  {id:'meteofrance_seamless',name:'ARPEGE / AROME',org:'Météo-France',res:'1–25 km'},
- {id:'gfs_seamless',name:'GFS',org:'NOAA, Stati Uniti',res:'3–25 km'},
+ {id:'knmi_harmonie_arome_europe',name:'HARMONIE KNMI',org:'KNMI, servizio meteorologico olandese',res:'5,5 km, 2,5 giorni, Europa'},
+ {id:'dmi_harmonie_arome_europe',name:'HARMONIE DMI',org:'DMI, servizio meteorologico danese',res:'2 km, 2,5 giorni, Europa'},
+ {id:'chmi_aladin_central_europe_2km',name:'ALADIN',org:'ČHMÚ, servizio meteorologico ceco',res:'2 km, 3 giorni, Europa centrale'},
  {id:'ukmo_seamless',name:'UKMO',org:'Met Office, Regno Unito',res:'2–10 km'},
- {id:'gem_seamless',name:'GEM',org:'Environment and Climate Change Canada',res:'2,5–15 km'}
+ {id:'gfs_seamless',name:'GFS',org:'NOAA, Stati Uniti',res:'3–25 km'},
+ {id:'ncep_aigfs025',name:'AIGFS',org:'NOAA, modello a intelligenza artificiale',res:'≈25 km, 16 giorni'},
+ {id:'gem_seamless',name:'GEM',org:'Environment and Climate Change Canada',res:'2,5–15 km'},
+ {id:'jma_seamless',name:'JMA GSM',org:'Agenzia meteorologica giapponese',res:'≈20 km, 11 giorni'},
+ {id:'cma_grapes_global',name:'GRAPES',org:'Amministrazione meteorologica cinese',res:'≈15 km, 10 giorni'}
 ];
 const METNO={id:'metno',name:'MET Norway',org:'Istituto meteorologico norvegese (yr.no)',res:'Previsione per punto, 9 giorni'};
 const CAT=['Sereno','Poco nuvoloso','Parzialmente nuvoloso','Coperto','Nebbia','Pioggerella','Pioggia','Neve','Temporale'];
@@ -253,13 +288,14 @@ function circMean(ds){if(!ds.length)return null;let x=0,y=0;ds.forEach(d=>{x+=Ma
 function agreeLevel(score){return score>=.75?['Alto','b-hi']:score>=.5?['Medio','b-md']:['Basso','b-lo']}
 
 /* ---------- state ---------- */
-let S={loc:null,off:0,sources:[],dayMap:new Map(),open:null};
+let S={loc:null,off:0,sources:[],dayMap:new Map(),open:null,sel:'next'};
 
 /* ---------- fetch ---------- */
 async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
-function omURL(lat,lon){
+const CORE=['ecmwf_ifs025','icon_seamless','italia_meteo_arpae_icon_2i','meteofrance_seamless','gfs_seamless','ukmo_seamless','gem_seamless'];
+function omURL(lat,lon,ids){
  const h='temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,is_day';
- return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${h}&models=${MODELS.map(m=>m.id).join(',')}&timezone=auto&forecast_days=8`;
+ return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${h}&models=${(ids||MODELS.map(m=>m.id)).join(',')}&timezone=auto&forecast_days=8`;
 }
 const VARS={temperature_2m:'t',apparent_temperature:'at',relative_humidity_2m:'rh',precipitation:'pr',weather_code:'wc',cloud_cover:'cc',wind_speed_10m:'ws',wind_direction_10m:'wd',is_day:'day'};
 function parseOM(j){
@@ -287,14 +323,14 @@ function parseMet(j,off){
 }
 
 async function load(loc){
- S.loc=loc;S.open=null;S.dayMap=new Map();
+ S.loc=loc;S.open=null;S.dayMap=new Map();setMap(loc);
  try{localStorage.setItem('gbmeteo.loc',JSON.stringify(loc))}catch(e){}
  $('place').textContent=loc.name;
  $('when').textContent=[loc.admin,loc.country].filter(Boolean).join(', ')||'Sto raccogliendo le previsioni';
- $('status').textContent='Scarico le previsioni da 8 fonti…';
+ $('status').textContent=`Scarico le previsioni da ${MODELS.length+1} fonti…`;
  document.body.classList.add('skel');
  const lat=(+loc.lat).toFixed(4),lon=(+loc.lon).toFixed(4);
- const [om,met]=await Promise.allSettled([getJSON(omURL(lat,lon)),getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(3)}&lon=${(+lon).toFixed(3)}`)]);
+ const [om,met]=await Promise.allSettled([getJSON(omURL(lat,lon)).catch(()=>getJSON(omURL(lat,lon,CORE))),getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(3)}&lon=${(+lon).toFixed(3)}`)]);
  const sources=[];let off=0;
  if(om.status==='fulfilled'){
   off=om.value.utc_offset_seconds||0;S.tz=om.value.timezone;
@@ -369,15 +405,10 @@ function render(){
  }
  const loc=S.loc;
  $('when').textContent=[[loc.admin,loc.country].filter(Boolean).join(', '),fmtDate(today).dow+' '+fmtDate(today).dm+', ore '+nowKey.slice(11,16)].filter(Boolean).join(' · ');
- // hourly
- const hrs=[];for(let i=0;i<48;i++){const k=localKey(nowMs+i*3600e3,S.off),a=hourAgg(k);if(a)hrs.push({k,...a})}
- S.hrs=hrs;
- $('hours').innerHTML=hrs.map((h,i)=>`<div class="h${h.k.slice(11,13)==='00'?' day0':''}"><div>${i===0?'Ora':h.k.slice(11,13)==='00'?fmtDate(h.k.slice(0,10)).dow.slice(0,3):h.k.slice(11,16)}</div>${icon(h.cat,!isDay(h.k))}<b class="num">${r0(h.t)}°</b><div class="sp">${r0(h.tmin)}…${r0(h.tmax)}°</div><div class="rp">${h.wet>=.15?Math.round(h.wet*100)+'%':'&nbsp;'}</div></div>`).join('');
- drawChart();
  // daily
  const ds=[];for(let i=0;i<7;i++){const d=localKey(nowMs+i*86400e3,S.off).slice(0,10);
   const need=i===0?Math.max(1,Math.min(20,23-+nowKey.slice(11,13))):20;const a=dayAgg(d,need);if(a)ds.push(a)}
- S.ds=ds;renderDays();
+ S.ds=ds;renderDays();renderHourly();
  // compare tomorrow
  const tm=ds.find(d=>d.date>today)||ds[0];
  if(tm){
@@ -392,6 +423,21 @@ function render(){
   const st=s.ok?(d?`Domani: ${r0(d.d.tmin)}° / ${r0(d.d.tmax)}°, ${d.d.pr.toFixed(1).replace('.',',')} mm`:'Dati disponibili solo per alcune ore'):esc(s.err||'Non disponibile');
   return `<div class="s"><h3><i class="dot${s.ok?'':' off'}"></i>${esc(s.name)}</h3><p>${esc(s.org)}</p><p>${esc(s.res)}</p><p>${st}</p></div>`}).join('');
 }
+function renderHourly(){
+ const nowMs=Date.now(),nowKey=localKey(nowMs,S.off),today=nowKey.slice(0,10);
+ const dates=(S.ds||[]).map(d=>d.date);
+ if(S.sel!=='next'&&!dates.includes(S.sel))S.sel='next';
+ $('tabs').innerHTML=[['next','Prossime 48 ore'],...dates.map(d=>[d,d===today?'Oggi':fmtDate(d).dow.slice(0,3)+' '+fmtDate(d).dm.split(' ')[0]])]
+  .map(([v,l])=>`<button type="button" class="tab" role="tab" data-v="${v}" aria-selected="${S.sel===v}">${esc(l)}</button>`).join('');
+ let keys=[];
+ if(S.sel==='next')for(let i=0;i<48;i++)keys.push(localKey(nowMs+i*3600e3,S.off));
+ else for(let i=0;i<24;i++){const k=S.sel+'T'+String(i).padStart(2,'0')+':00';if(S.sel!==today||k>=nowKey)keys.push(k)}
+ const hrs=[];keys.forEach(k=>{const a=hourAgg(k);if(a)hrs.push({k,...a})});
+ S.hrs=hrs;
+ $('hours').innerHTML=hrs.length?hrs.map((h,i)=>`<div class="h${h.k.slice(11,13)==='00'&&i>0?' day0':''}"><div>${h.k===nowKey?'Ora':h.k.slice(11,13)==='00'&&S.sel==='next'?fmtDate(h.k.slice(0,10)).dow.slice(0,3):h.k.slice(11,16)}</div>${icon(h.cat,!isDay(h.k))}<b class="num">${r0(h.t)}°</b><div class="sp">${r0(h.tmin)}…${r0(h.tmax)}°</div><div class="rp">${h.wet>=.15?Math.round(h.wet*100)+'%':'&nbsp;'}</div><div class="wd">${h.pr>=.05?h.pr.toFixed(1).replace('.',',')+' mm':'&nbsp;'}</div><div class="wd">${h.ws!=null?r0(h.ws)+' km/h'+(h.wd!=null?' '+dirName(h.wd):''):''}</div><div class="sp">${h.n} fonti</div></div>`).join(''):'<p>Nessun dato orario per questo giorno.</p>';
+ $('hours').scrollLeft=0;
+ drawChart();
+}
 function renderDays(){
  const ds=S.ds;if(!ds.length){$('days').innerHTML='<p>Nessuna previsione giornaliera disponibile.</p>';return}
  const lo=Math.min(...ds.map(d=>d.tmin)),hi=Math.max(...ds.map(d=>d.tmax)),sp=Math.max(1,hi-lo);
@@ -402,7 +448,7 @@ function renderDays(){
   return `<button class="d" data-d="${d.date}" aria-expanded="${open}"><span class="dn">${d.date===today?'Oggi':esc(f.dow)}<small>${f.dm}</small></span>${icon(d.cat,false)}
   <span class="rng"><span class="lo">${r0(d.tmin)}°</span><span class="bar"><i style="left:${((d.tmin-lo)/sp*100).toFixed(1)}%;right:${(100-(d.tmax-lo)/sp*100).toFixed(1)}%"></i></span><span class="hi">${r0(d.tmax)}°</span></span>
   <span class="rain">${rain}</span><span class="badge ${cls}">Accordo ${lab.toLowerCase()}</span><span class="rain2">${d.wetN?'Pioggia '+d.pr.toFixed(1).replace('.',',')+' mm, '+d.wetN+'/'+d.n+' fonti':'Asciutto'}</span></button>`+
-  (open?`<div class="detail"><div class="scroll"><table><thead><tr><th>Fonte</th><th>Cielo</th><th>Min</th><th>Max</th><th>Pioggia</th></tr></thead><tbody>${d.per.map(x=>`<tr><td>${esc(x.s.name)}</td><td>${icon(x.d.cat,false)} ${CAT[x.d.cat]}</td><td class="lo">${r0(x.d.tmin)}°</td><td class="hi">${r0(x.d.tmax)}°</td><td>${x.d.pr.toFixed(1).replace('.',',')} mm</td></tr>`).join('')}<tr><td><b>Media</b></td><td>${icon(d.cat,false)} ${CAT[d.cat]}</td><td class="lo"><b>${r0(d.tmin)}°</b></td><td class="hi"><b>${r0(d.tmax)}°</b></td><td><b>${d.pr.toFixed(1).replace('.',',')} mm</b></td></tr></tbody></table></div></div>`:'');
+  (open?`<div class="detail"><div class="scroll"><table><thead><tr><th>Fonte</th><th>Cielo</th><th>Min</th><th>Max</th><th>Pioggia</th></tr></thead><tbody>${d.per.map(x=>`<tr><td>${esc(x.s.name)}</td><td>${icon(x.d.cat,false)} ${CAT[x.d.cat]}</td><td class="lo">${r0(x.d.tmin)}°</td><td class="hi">${r0(x.d.tmax)}°</td><td>${x.d.pr.toFixed(1).replace('.',',')} mm</td></tr>`).join('')}<tr><td><b>Media</b></td><td>${icon(d.cat,false)} ${CAT[d.cat]}</td><td class="lo"><b>${r0(d.tmin)}°</b></td><td class="hi"><b>${r0(d.tmax)}°</b></td><td><b>${d.pr.toFixed(1).replace('.',',')} mm</b></td></tr></tbody></table></div><button type="button" class="btn2 dbtn" data-hours="${d.date}">Vedi ora per ora</button></div>`:'');
  }).join('');
 }
 function drawChart(){
@@ -441,7 +487,35 @@ $('res').addEventListener('click',e=>{const b=e.target.closest('button[data-i]')
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('res').innerHTML=''});
 document.addEventListener('click',e=>{if(!e.target.closest('#f'))$('res').innerHTML=''});
 function pick(r){$('res').innerHTML='';$('q').value='';load(r)}
-$('days').addEventListener('click',e=>{const b=e.target.closest('.d');if(!b)return;S.open=S.open===b.dataset.d?null:b.dataset.d;renderDays()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;S.sel=b.dataset.v;renderHourly()});
+$('days').addEventListener('click',e=>{const hb=e.target.closest('[data-hours]');if(hb){S.sel=hb.dataset.hours;renderHourly();$('orario').scrollIntoView({behavior:'smooth'});return}const b=e.target.closest('.d');if(!b)return;S.open=S.open===b.dataset.d?null:b.dataset.d;renderDays()});
+
+/* ---------- satellite map ---------- */
+let map,cloudL,mk,cloudLayerName='mtg_fd:ir105_hrfi',cloudErr=0;
+function setMap(loc){
+ if(!window.L){$('mapNote').textContent='La mappa non si è caricata: serve la connessione a internet.';return}
+ const ll=[+loc.lat,+loc.lon];
+ if(!map){
+  map=L.map('map',{worldCopyJump:true}).setView(ll,9);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Foto © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
+  makeCloud();
+  new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
+  setInterval(()=>{if(cloudL&&document.visibilityState==='visible')cloudL.setParams({t:Date.now()})},10*60e3);
+ }else map.setView(ll,Math.max(map.getZoom(),9));
+ if(mk)mk.remove();
+ mk=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#ff5a36',fillOpacity:1}).addTo(map).bindTooltip(String(loc.name));
+}
+function makeCloud(){
+ if(cloudL)cloudL.remove();
+ cloudL=L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms',{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:$('op').value/100,attribution:'Meteosat © EUMETSAT',t:Date.now()});
+ cloudL.on('tileerror',()=>{if(++cloudErr===4&&cloudLayerName!=='msg_fes:ir108'){cloudLayerName='msg_fes:ir108';cloudErr=0;makeCloud()}});
+ cloudL.on('load',()=>{$('mapNote').textContent='Nuvole: ultima immagine '+(cloudLayerName.startsWith('mtg')?'Meteosat-12 (MTG)':'Meteosat (MSG)')+', infrarosso. Foto della zona: Esri.'});
+ if($('clouds').checked)cloudL.addTo(map);
+}
+$('clouds').addEventListener('change',e=>{if(!map)return;e.target.checked?cloudL.addTo(map):cloudL.remove()});
+$('op').addEventListener('input',e=>{if(cloudL)cloudL.setOpacity(e.target.value/100)});
+$('recenter').addEventListener('click',()=>{if(map&&S.loc)map.setView([+S.loc.lat,+S.loc.lon],11)});
 
 /* ---------- geolocation ---------- */
 $('geo').addEventListener('click',()=>{
