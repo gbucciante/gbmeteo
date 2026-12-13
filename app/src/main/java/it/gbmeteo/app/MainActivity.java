@@ -92,13 +92,18 @@ public class MainActivity extends Activity {
                 try {
                     URL u = new URL(url);
                     String host = u.getHost();
-                    if (!"https".equals(u.getProtocol()) || !(host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
+                    boolean radar = host.equals("radar-api.protezionecivile.it");
+                    if (!"https".equals(u.getProtocol()) || !(radar || host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
                         throw new Exception("host non permesso");
                     }
                     HttpURLConnection c = (HttpURLConnection) u.openConnection();
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(20000);
                     c.setRequestProperty("User-Agent", "GBMeteo/" + BuildConfig.VERSION_NAME + " (Android)");
+                    if (radar) {
+                        c.setRequestProperty("Origin", "https://radar.protezionecivile.it");
+                        c.setRequestProperty("Referer", "https://radar.protezionecivile.it/");
+                    }
                     if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
                     InputStream in = c.getInputStream();
                     ByteArrayOutputStream out = new ByteArrayOutputStream();

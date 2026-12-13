@@ -100,7 +100,13 @@ section{padding:34px 0 8px}
 .ap p b{color:var(--ink);font-weight:600}
 .tab[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#fff}
 .tab:disabled{opacity:.4}
-.seg{display:flex;gap:6px}
+.seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.seg .lbl{color:var(--mute);font-size:14px}
+.sel{display:flex;align-items:center;gap:8px;min-height:44px}
+.sel select{min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.rleg{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--mute)}
+.rleg[hidden]{display:none}
+.rleg img{max-width:100%;background:#fff;border-radius:6px;padding:4px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--mute)}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend i{width:18px;height:12px;border-radius:3px;display:inline-block;box-sizing:border-box}
@@ -216,17 +222,28 @@ a{color:var(--cold)}
 
  <section id="satellite">
   <h2>Mappa meteo</h2>
-  <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. Con «Adesso» vedi l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde. Le animazioni del passato mettono in sequenza le immagini reali di Meteosat; quelle del futuro disegnano in vettoriale le nuvole, la pioggia con una scala di colori da debole a nubifragio, i temporali, la grandine e le raffiche di vento previsti dal modello ICON, raccordati ogni 10 minuti. Puoi scegliere tra foto satellitare e mappa vettoriale.</p>
+  <p class="lead">Foto satellitare della zona: avvicina con la rotellina o con due dita fino alle singole strade. Con «Adesso» vedi l'ultima immagine infrarossa del satellite meteorologico europeo Meteosat, aggiornata ogni 10 minuti e visibile anche di notte: le nuvole sono bianche, e più sono brillanti più sono alte e fredde. Le animazioni del passato mettono in sequenza le immagini reali di Meteosat; quelle del futuro disegnano in vettoriale le nuvole, la pioggia con una scala di colori da debole a nubifragio, i temporali, la grandine e le raffiche di vento previsti dal modello ICON, raccordati ogni 10 minuti. Puoi scegliere tra foto satellitare e mappa vettoriale. Il radar della Protezione Civile mostra la pioggia, la grandine e i fulmini misurati in questo momento sull'Italia, e con «Radar» le animazioni del passato usano le sue immagini ogni 5 minuti.</p>
   <div class="mapbar">
    <div class="seg" role="group" aria-label="Tipo di mappa"><button type="button" class="tab" data-base="sat" aria-pressed="true">Satellite</button><button type="button" class="tab" data-base="vec" aria-pressed="false">Mappa</button></div>
    <label class="chk"><input type="checkbox" id="clouds" checked> Nuvole ora (Meteosat)</label>
    <label class="chk"><input type="checkbox" id="lightning" checked> Fulmini osservati</label>
    <label class="chk"><input type="checkbox" id="phen" checked> Pioggia, temporali, grandine e vento previsti</label>
    <label class="chk"><input type="checkbox" id="alerts" checked> Allerte Protezione Civile</label>
+   <label class="sel">Radar Protezione Civile <select id="radar">
+    <option value="">Spento</option>
+    <option value="sri" selected>Pioggia in atto (mm/h)</option>
+    <option value="vmi">Riflettività radar</option>
+    <option value="poh">Probabilità di grandine</option>
+    <option value="hrd">Piogge intense e temporali</option>
+    <option value="ltg">Fulmini (rete LAMPINET)</option>
+    <option value="srt1">Pioggia caduta nell'ultima ora</option>
+    <option value="etm">Altezza dei temporali</option>
+   </select></label>
    <label class="op">Intensità nuvole <input type="range" id="op" min="10" max="100" value="60"></label>
    <button type="button" class="btn2" id="recenter">Centra sulla località</button>
   </div>
   <div class="anim">
+   <div class="seg" role="group" aria-label="Immagini dell'animazione del passato"><span class="lbl">Animazioni del passato con:</span><button type="button" class="tab" data-src="sat" aria-pressed="true">Satellite</button><button type="button" class="tab" data-src="radar" aria-pressed="false">Radar</button></div>
    <div class="tabs" id="animTabs" role="tablist" aria-label="Animazione nuvole"></div>
    <div class="player" id="player" hidden>
     <button type="button" class="btn2" id="play">Pausa</button>
@@ -239,6 +256,7 @@ a{color:var(--cold)}
   <div id="map"></div>
   <p class="note" id="mapNote"></p>
   <div class="legend" id="legend"></div>
+  <div class="rleg" id="rlegBox" hidden><span id="rlegT"></span><img id="rleg" alt="Legenda dei colori del radar"></div>
   <div class="alerts"><h3>Allerte della Protezione Civile</h3><div class="tabs" id="alDay"></div><div id="alBody">Carico…</div></div>
  </section>
 
@@ -265,7 +283,7 @@ a{color:var(--cold)}
 
 <footer>
  <div class="wrap ver"><b id="ver">GB Meteo</b> <button type="button" class="btn" id="chk">Controlla aggiornamenti</button> <span id="updMsg"></span></div>
- <div class="wrap">Dati: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) con i modelli di ECMWF, DWD, ItaliaMeteo-ARPAE, MeteoSvizzera, Météo-France, KNMI, DMI, ČHMÚ, Met Office, NOAA, Environment Canada, JMA e CMA; satellite e fulmini <a href="https://view.eumetsat.int/">EUMETSAT</a>; foto aerea Esri World Imagery; mappa vettoriale <a href="https://openfreemap.org/">OpenFreeMap</a> e © OpenStreetMap; allerte <a href="https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica">Dipartimento della Protezione Civile</a> (CC BY 4.0); <a href="https://api.met.no/">MET Norway</a> (CC BY 4.0); ricerca località GeoNames tramite Open-Meteo; bollettino ARPAV (Agenzia regionale per la protezione dell'ambiente del Veneto), dati aperti. Le previsioni sono una media automatica e non sostituiscono gli avvisi ufficiali della Protezione Civile.</div>
+ <div class="wrap">Dati: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) con i modelli di ECMWF, DWD, ItaliaMeteo-ARPAE, MeteoSvizzera, Météo-France, KNMI, DMI, ČHMÚ, Met Office, NOAA, Environment Canada, JMA e CMA; satellite e fulmini <a href="https://view.eumetsat.int/">EUMETSAT</a>; foto aerea Esri World Imagery; mappa vettoriale <a href="https://openfreemap.org/">OpenFreeMap</a> e © OpenStreetMap; allerte <a href="https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica">Dipartimento della Protezione Civile</a> (CC BY 4.0); radar <a href="https://radar.protezionecivile.it/">Radar-DPC</a>, Dipartimento della Protezione Civile (CC BY-SA); <a href="https://api.met.no/">MET Norway</a> (CC BY 4.0); ricerca località GeoNames tramite Open-Meteo; bollettino ARPAV (Agenzia regionale per la protezione dell'ambiente del Veneto), dati aperti. Le previsioni sono una media automatica e non sostituiscono gli avvisi ufficiali della Protezione Civile.</div>
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -569,7 +587,7 @@ function setMap(loc){
   baseSat.forEach(l=>l.addTo(map));
   phenR=L.canvas({pane:'phen',padding:.5});
   phenL=L.geoJSON(null,{pane:'phen',renderer:phenR,interactive:false,style:f=>f.properties}).addTo(map);
-  makeCloud();makeLightning();
+  makeCloud();makeLightning();makeRadar();
   new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
   setInterval(()=>{if(document.visibilityState!=='visible')return;if(cloudL)cloudL.setParams({t:Date.now()});if(lightL)lightL.setParams({t:Date.now()})},10*60e3);
   let b0='sat';try{b0=localStorage.getItem('gbmeteo.base')||'sat'}catch(e){}if(b0==='vec')setBase('vec');
@@ -612,6 +630,34 @@ $('alerts').addEventListener('change',()=>drawAlerts());
 $('op').addEventListener('input',e=>{if(A.mode==='live'){if(cloudL)cloudL.setOpacity(e.target.value/100)}else if(A.mode[0]==='p')showFrame(A.i)});
 $('recenter').addEventListener('click',()=>{if(map&&S.loc)map.setView([+S.loc.lat,+S.loc.lon],11)});
 
+/* ---------- Protezione Civile radar ---------- */
+const RWMS='https://radar-geowebcache.protezionecivile.it/service/wms',RAPI='https://radar-api.protezionecivile.it',RORIG='https://radar.protezionecivile.it';
+let radarL=null,radarLast={},animSrc='sat';
+const rProd=()=>$('radar').value;
+const rName=()=>$('radar').selectedOptions[0].textContent;
+function radarOpts(extra){return Object.assign({layers:'radar:'+rProd(),format:'image/png',transparent:true,version:'1.1.1',tiled:true,opacity:.8,zIndex:15,attribution:'Radar © Dipartimento della Protezione Civile (CC BY-SA)'},extra)}
+function makeRadar(){
+ if(radarL){radarL.remove();radarL=null}
+ const p=rProd();$('rlegBox').hidden=!p;
+ if(!p||!map)return;
+ radarL=L.tileLayer.wms(RWMS,radarOpts({t:Date.now()}));
+ let err=0;radarL.on('tileerror',()=>{if(++err===6)$('mapNote').textContent=`Il radar della Protezione Civile non risponde ora per «${rName()}».`});
+ if(A.mode==='live')radarL.addTo(map);
+ $('rlegT').textContent='Radar: '+rName()+'. Copre l\'Italia e i mari vicini.';
+ const img=$('rleg');img.hidden=false;img.onerror=()=>{img.hidden=true};img.src=`${RWMS}?REQUEST=GetLegendGraphic&VERSION=1.1.1&FORMAT=image/png&LAYER=radar:${p}`;
+}
+async function radarLastTime(p){
+ const c=radarLast[p];if(c&&Date.now()-c.at<4*60e3)return c.t;
+ const url=`${RAPI}/findLastProductByType?type=${p.toUpperCase()}&origin=${encodeURIComponent(RORIG)}`;
+ let t=null;
+ try{const txt=await nativeGet(url);t=JSON.parse(txt).lastProducts?.[0]?.time??null}catch(e){try{const j=await getJSON(url);t=j.lastProducts?.[0]?.time??null}catch(e2){}}
+ if(t==null)t=Math.floor((Date.now()-10*60e3)/(5*60e3))*5*60e3;
+ radarLast[p]={t,at:Date.now()};return t;
+}
+$('radar').addEventListener('change',()=>{makeRadar();if(A.mode[0]==='p'&&animSrc==='radar')setMode(A.mode)});
+document.querySelectorAll('[data-src]').forEach(x=>x.addEventListener('click',()=>{animSrc=x.dataset.src;document.querySelectorAll('[data-src]').forEach(y=>y.setAttribute('aria-pressed',y.dataset.src===animSrc));if(animSrc==='radar'&&!rProd()){$('radar').value='sri';makeRadar()}if(A.mode[0]==='p')setMode(A.mode)}));
+setInterval(()=>{if(radarL&&A.mode==='live'&&document.visibilityState==='visible')radarL.setParams({t:Date.now()})},5*60e3);
+
 /* ---------- animation ---------- */
 const AMODES=[['live','Adesso'],['p60','Ultima ora'],['p180','3 ore fa'],['p360','6 ore fa'],['p720','12 ore fa'],['p1440','24 ore fa'],['f1','Prossima ora'],['f3','Prossime 3 ore'],['f12','Prossime 12 ore']];
 let A={mode:'live',frames:[],i:0,timer:null,fc:null,run:0};
@@ -623,22 +669,24 @@ function opv(){return $('op').value/100}
 function setMode(m){
  if(!map)return;A.mode=m;renderAnimTabs();clearAnim();
  const live=m==='live';
- if(live){$('player').hidden=true;if($('clouds').checked)cloudL.addTo(map);if($('lightning').checked)lightL.addTo(map);map.setView([+S.loc.lat,+S.loc.lon],Math.max(map.getZoom(),9));livePhen();return}
- cloudL.remove();lightL.remove();
+ if(live){$('player').hidden=true;if($('clouds').checked)cloudL.addTo(map);if($('lightning').checked)lightL.addTo(map);if(radarL)radarL.addTo(map);map.setView([+S.loc.lat,+S.loc.lon],Math.max(map.getZoom(),9));livePhen();return}
+ cloudL.remove();lightL.remove();if(radarL)radarL.remove();
  $('player').hidden=false;
  if(m[0]==='p')startPast(+m.slice(1));else startFc(+m.slice(1));
 }
-function pastTimes(mins){
- const c=cloudLayerName.startsWith('mtg')?10:15,step={60:c,180:2*c,360:30,720:60,1440:60}[mins];
- const last=Math.floor((Date.now()-35*60e3)/(c*60e3))*c*60e3,out=[];
+function pastTimes(mins,radarT){
+ const c=radarT?5:cloudLayerName.startsWith('mtg')?10:15,step=radarT?{60:5,180:15,360:30,720:60,1440:60}[mins]:{60:c,180:2*c,360:30,720:60,1440:60}[mins];
+ const last=radarT||Math.floor((Date.now()-35*60e3)/(c*60e3))*c*60e3,out=[];
  for(let x=0;x<=mins;x+=step)out.unshift(last-x*60e3);return out;
 }
 /* frame cache: a layer per satellite time, kept in memory (max 60) so switching between 1, 3, 6, 12 and 24 hours reuses images already downloaded */
 const FCACHE=new Map();
 function frameLayer(t){
- const key=cloudLayerName+'|'+t;let l=FCACHE.get(key);
+ const rad=A.src==='radar',key=(rad?'radar:'+rProd():cloudLayerName)+'|'+t;let l=FCACHE.get(key);
  if(l){FCACHE.delete(key);FCACHE.set(key,l);return l}
- l=L.tileLayer.wms(WMS,{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:0,className:'cf',keepBuffer:6,updateWhenZooming:false,time:new Date(t).toISOString().slice(0,19)+'Z'});
+ l=rad?L.tileLayer.wms(RWMS,radarOpts({opacity:0,className:'cf',keepBuffer:6,updateWhenZooming:false,time:new Date(t).toISOString()}))
+  :L.tileLayer.wms(WMS,{layers:cloudLayerName,format:'image/png',transparent:true,version:'1.3.0',opacity:0,className:'cf',keepBuffer:6,updateWhenZooming:false,time:new Date(t).toISOString().slice(0,19)+'Z'});
+ l.on('tileerror',()=>{l._err=(l._err||0)+1});
  l._busy=0;l.on('loading',()=>{l._busy=1;bufState()});l.on('load',()=>{l._busy=0;bufState()});
  FCACHE.set(key,l);
  while(FCACHE.size>60){const [k,old]=FCACHE.entries().next().value;if(A.frames.some(f=>f.l===old))break;old.remove();FCACHE.delete(k)}
@@ -650,14 +698,17 @@ function bufState(){
  $('bufI').style.width=Math.round(ready/n*100)+'%';
  $('buf').style.visibility=ready<n?'visible':'hidden';
  if(ready<n){$('mapNote').textContent=`Preparo l'animazione: ${ready} immagini su ${n} pronte in memoria`;if(A.timer&&!A.waiting){A.waiting=1;play(false)}}
- else{$('mapNote').textContent='Immagini Meteosat infrarosse © EUMETSAT, tutte in memoria.';if(A.waiting){A.waiting=0;play(true)}}
+ else{$('mapNote').textContent=(A.src==='radar'?'Immagini radar © Dipartimento della Protezione Civile (CC BY-SA)':'Immagini Meteosat infrarosse © EUMETSAT')+', tutte in memoria.';if(A.waiting){A.waiting=0;play(true)}}
 }
-function startPast(mins){
- map.setView([+S.loc.lat,+S.loc.lon],Math.min(map.getZoom(),6));
- A.frames=pastTimes(mins).map(t=>{const l=frameLayer(t);l.setOpacity(0);if(!map.hasLayer(l)){l._busy=1;l.addTo(map)}return {l,t,label:'Satellite, '+dayhm(t)}});
+async function startPast(mins){
+ const run=A.run;A.src=animSrc==='radar'&&rProd()?'radar':'sat';
+ let rt=null;if(A.src==='radar'){$('mapNote').textContent='Cerco l\'ultima immagine del radar…';rt=await radarLastTime(rProd());if(run!==A.run)return}
+ map.setView([+S.loc.lat,+S.loc.lon],Math.min(map.getZoom(),A.src==='radar'?7:6));
+ const lab=A.src==='radar'?'Radar, '+rName().toLowerCase()+', ':'Satellite, ';
+ A.frames=pastTimes(mins,rt).map(t=>{const l=frameLayer(t);l.setOpacity(0);if(!map.hasLayer(l)){l._busy=1;l.addTo(map)}return {l,t,label:lab+dayhm(t)}});
  A.waiting=1;$('frame').max=A.frames.length-1;showFrame(0);$('play').textContent='Pausa';
  bufState();
- const run=A.run;setTimeout(()=>{if(run===A.run&&A.waiting){A.waiting=0;play(true)}},20000);
+ setTimeout(()=>{if(run===A.run&&A.waiting){A.waiting=0;play(true)}},20000);
 }
 
 /* ---------- forecast grid and vector phenomena ---------- */
