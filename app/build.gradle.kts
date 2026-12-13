@@ -20,6 +20,7 @@ android {
     buildTypes {
         getByName("release") { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
     }
+    buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies { implementation("androidx.webkit:webkit:1.11.0") }
