@@ -150,6 +150,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setThresholds(String json) {
+            WeatherCore.prefs(MainActivity.this).edit().putString("thresholds", json).apply();
+        }
+
+        @JavascriptInterface
+        public void shareImage(String base64, String text) {
+            try {
+                byte[] png = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                java.io.File dir = new java.io.File(getCacheDir(), "share");
+                dir.mkdirs();
+                java.io.File f = new java.io.File(dir, "gbmeteo.png");
+                java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                o.write(png);
+                o.close();
+                final Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("image/png");
+                i.putExtra(Intent.EXTRA_STREAM, Uri.parse("content://" + ShareProvider.AUTH + "/gbmeteo.png?t=" + System.currentTimeMillis()));
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(i, "Condividi la previsione")));
+            } catch (Throwable t) { WeatherCore.logError(MainActivity.this, "share", t); }
+        }
+
+        @JavascriptInterface
         public String lastError() { return WeatherCore.prefs(MainActivity.this).getString("last_error", ""); }
 
         @JavascriptInterface
@@ -177,7 +201,7 @@ public class MainActivity extends Activity {
                     URL u = new URL(url);
                     String host = u.getHost();
                     boolean radar = host.equals("radar-api.protezionecivile.it");
-                    if (!"https".equals(u.getProtocol()) || !(radar || host.equals("aviationweather.gov") || host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
+                    if (!"https".equals(u.getProtocol()) || !(radar || host.equals("aviationweather.gov") || host.equals("dati.venezia.it") || host.equals("webservices.ingv.it") || host.equals("arpa.veneto.it") || host.endsWith(".arpa.veneto.it"))) {
                         throw new Exception("host non permesso");
                     }
                     HttpURLConnection c = (HttpURLConnection) u.openConnection();

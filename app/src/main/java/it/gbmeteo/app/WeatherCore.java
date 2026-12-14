@@ -104,8 +104,8 @@ public final class WeatherCore {
         if (name == null) return;
         String lat = p.getString("home_lat", "0"), lon = p.getString("home_lon", "0");
         JSONObject j = new JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                + "&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,precipitation_probability"
-                + "&minutely_15=precipitation&forecast_hours=7&forecast_minutely_15=8&timezone=auto"));
+                + "&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,precipitation_probability,wind_gusts_10m,snowfall"
+                + "&minutely_15=precipitation&forecast_hours=72&forecast_minutely_15=8&timezone=auto"));
         JSONObject cur = j.getJSONObject("current");
         long t = Math.round(cur.optDouble("temperature_2m", 0));
         long feel = Math.round(cur.optDouble("apparent_temperature", 0));
@@ -132,9 +132,42 @@ public final class WeatherCore {
                 p.edit().putLong("last_rain", now).apply();
             }
         }
+        if (p.getBoolean("notify_rain", false) || p.getBoolean("notify_alerts", false)) {
+            try { checkThresholds(c, name, j); } catch (Exception e) { logError(c, "soglie", e); }
+        }
         if (p.getBoolean("notify_alerts", false) && now - p.getLong("last_alert_check", 0) > 3 * 3600_000L) {
             p.edit().putLong("last_alert_check", now).apply();
             checkAlerts(c, name, Double.parseDouble(lat), Double.parseDouble(lon));
+        }
+    }
+
+    /** Personal thresholds set in the app (frost, heat, wind, snow): one notification per type and day. */
+    static void checkThresholds(Context c, String place, JSONObject j) throws Exception {
+        String raw = prefs(c).getString("thresholds", null);
+        JSONObject th = raw == null ? new JSONObject("{\"frost\":{\"on\":true,\"v\":0},\"heat\":{\"on\":true,\"v\":33},\"wind\":{\"on\":true,\"v\":60},\"snow\":{\"on\":true}}") : new JSONObject(raw);
+        JSONObject h = j.getJSONObject("hourly");
+        JSONArray time = h.getJSONArray("time"), t = h.getJSONArray("temperature_2m");
+        JSONArray g = h.optJSONArray("wind_gusts_10m"), sn = h.optJSONArray("snowfall"), wc = h.optJSONArray("weather_code");
+        String[][] types = {{"frost", "Gelo"}, {"heat", "Caldo"}, {"wind", "Vento forte"}, {"snow", "Neve"}};
+        SharedPreferences p = prefs(c);
+        for (int k = 0; k < types.length; k++) {
+            JSONObject o = th.optJSONObject(types[k][0]);
+            if (o == null || !o.optBoolean("on", false)) continue;
+            double v = o.optDouble("v", 0);
+            for (int i = 0; i < time.length() && i < 48; i++) {
+                String msg = null;
+                double ti = t.optDouble(i, Double.NaN);
+                if (k == 0 && ti <= v) msg = "Temperatura fino a " + Math.round(ti) + "°";
+                if (k == 1 && ti >= v) msg = "Temperatura fino a " + Math.round(ti) + "°";
+                if (k == 2 && g != null && g.optDouble(i, 0) >= v) msg = "Raffiche fino a " + Math.round(g.optDouble(i, 0)) + " km/h";
+                if (k == 3 && ((sn != null && sn.optDouble(i, 0) >= 0.2) || (wc != null && ((wc.optInt(i, 0) >= 71 && wc.optInt(i, 0) <= 77) || wc.optInt(i, 0) == 85 || wc.optInt(i, 0) == 86)))) msg = "Prevista neve";
+                if (msg == null) continue;
+                String ts = time.getString(i), day = ts.substring(0, 10), key = "th_" + types[k][0];
+                if (day.equals(p.getString(key, ""))) break;
+                notify(c, 10 + k, types[k][1] + " a " + place, msg + " il " + day.substring(8, 10) + "/" + day.substring(5, 7) + " alle " + ts.substring(11, 16) + ".");
+                p.edit().putString(key, day).apply();
+                break;
+            }
         }
     }
 

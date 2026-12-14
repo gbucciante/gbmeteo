@@ -25,6 +25,11 @@
             android:name=".WeatherJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="it.gbmeteo.app.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver
             android:name=".GBWidget"
             android:label="GB Meteo"
