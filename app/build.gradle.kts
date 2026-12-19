@@ -11,10 +11,11 @@ android {
     }
     signingConfigs {
         getByName("debug") {
-            storeFile = file("gbmeteo.keystore")
-            storePassword = "gbmeteo"
-            keyAlias = "gbmeteo"
-            keyPassword = "gbmeteo"
+            // In GitHub Actions the key comes from the repository secrets (see build.yml); otherwise the committed one.
+            storeFile = file(System.getenv("GB_KEYSTORE") ?: "gbmeteo.keystore")
+            storePassword = System.getenv("GB_KEYSTORE_PASSWORD") ?: "gbmeteo"
+            keyAlias = System.getenv("GB_KEY_ALIAS") ?: "gbmeteo"
+            keyPassword = System.getenv("GB_KEYSTORE_PASSWORD") ?: "gbmeteo"
         }
     }
     buildTypes {

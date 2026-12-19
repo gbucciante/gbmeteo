@@ -247,6 +247,8 @@ a{color:var(--cold)}
 .hero.wx-storm{background:linear-gradient(160deg,#1a1430,#3d2a5c)}
 .hero.wx-night{background:linear-gradient(160deg,#060b24,#1b2552)}
 body.offline .status{color:#ffd9a0}
+#ptr{position:fixed;left:50%;top:-44px;transform:translate(-50%,0);z-index:50;background:var(--sky);color:#fff;font-size:14px;padding:8px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;transition:opacity .15s;pointer-events:none}
+#ptr.on{opacity:1;top:8px;transition:none}
 </style>
 </head>
 <body>
@@ -526,7 +528,9 @@ function agreeLevel(score){return score>=.75?['Alto','b-hi']:score>=.5?['Medio',
 let S={loc:null,off:0,sources:[],dayMap:new Map(),open:null,sel:'next'};
 
 /* ---------- fetch ---------- */
-async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+/* every request gives up after a few seconds, so a weak signal falls back to the saved copy instead of hanging */
+async function tfetch(url,opt={},ms=10000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{return await fetch(url,{...opt,signal:c.signal})}catch(e){throw e.name==='AbortError'?new Error('Tempo scaduto'):e}finally{clearTimeout(t)}}
+async function getJSON(url,ms=10000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){throw e.name==='AbortError'?new Error('Tempo scaduto'):e}finally{clearTimeout(t)}}
 const CORE=['ecmwf_ifs025','icon_seamless','italia_meteo_arpae_icon_2i','meteofrance_seamless','gfs_seamless','ukmo_seamless','gem_seamless'];
 function omURL(lat,lon,ids){
  const h='temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall,is_day';
@@ -557,39 +561,90 @@ function parseMet(j,off){
  return m;
 }
 
-async function load(loc){
- S.loc=loc;S.open=null;S.dayMap=new Map();setMap(loc);
- try{localStorage.setItem('gbmeteo.loc',JSON.stringify(loc))}catch(e){}
- $('place').textContent=loc.name;
- $('when').textContent=[loc.admin,loc.country].filter(Boolean).join(', ')||'Sto raccogliendo le previsioni';
- $('status').textContent=`Scarico le previsioni da ${MODELS.length+1} fonti…`;
- document.body.classList.add('skel');
+let loadSeq=0;
+async function load(loc,opt={}){
+ const my=++loadSeq,quiet=!!opt.quiet&&S.loc===loc&&S.sources.length>0;
  const lat=(+loc.lat).toFixed(4),lon=(+loc.lon).toFixed(4);
+ S.loading=true;
+ if(!quiet){
+  S.loc=loc;S.open=null;setMap(loc);
+  try{localStorage.setItem('gbmeteo.loc',JSON.stringify(loc))}catch(e){}
+  $('place').textContent=loc.name;
+  $('when').textContent=[loc.admin,loc.country].filter(Boolean).join(', ')||'Sto raccogliendo le previsioni';
+  $('status').textContent=`Scarico le previsioni da ${MODELS.length+1} fonti…`;
+  document.body.classList.add('skel');
+  // show the saved copy at once, then replace it with fresh data
+  const [co,cm]=await Promise.all(['om','met'].map(n=>IDB.get(n+'|'+locKey(loc)).catch(()=>null)));
+  if(my!==loadSeq)return;
+  if(co&&co.j&&applyData(loc,co.j,cm&&cm.j,co.at,true))$('status').textContent=`Previsioni salvate ${agoTxt(co.at)}. Aggiorno…`;
+ }else $('status').textContent='Aggiorno le previsioni…';
  S.stale=0;
- const [om,met]=await Promise.allSettled([cachedJSON('om',null,loc,()=>getJSON(omURL(lat,lon)).catch(()=>getJSON(omURL(lat,lon,CORE)))),cachedJSON('met',`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(3)}&lon=${(+lon).toFixed(3)}`,loc)]);
+ const [om,met]=await Promise.allSettled([cachedJSON('om',null,loc,()=>getJSON(omURL(lat,lon),15000).catch(e=>e.message==='Tempo scaduto'?Promise.reject(e):getJSON(omURL(lat,lon,CORE),15000))),cachedJSON('met',`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(3)}&lon=${(+lon).toFixed(3)}`,loc)]);
+ if(my!==loadSeq)return;
+ S.loading=false;
+ if(om.status!=='fulfilled'&&met.status!=='fulfilled'&&S.loc===loc&&S.sources.some(s=>s.ok)){
+  document.body.classList.remove('skel');
+  $('status').textContent='Non riesco ad aggiornare: controlla la connessione. Mostro le ultime previsioni.';return;
+ }
+ if(!applyData(loc,om.status==='fulfilled'?om.value:null,met.status==='fulfilled'?met.value:null,S.stale,false))return;
+ if(!S.stale)S.loadedAt=Date.now();
+}
+function applyData(loc,omJ,metJ,staleAt,prelim){
+ S.dayMap=new Map();
  const sources=[];let off=0;
- if(om.status==='fulfilled'){
-  off=om.value.utc_offset_seconds||0;S.tz=om.value.timezone;
-  const p=parseOM(om.value);
+ if(omJ){
+  off=omJ.utc_offset_seconds||0;S.tz=omJ.timezone;
+  const p=parseOM(omJ);
   MODELS.forEach(m=>sources.push({...m,hours:p[m.id],ok:p[m.id].size>0,err:p[m.id].size?null:'Nessun dato per questa zona'}));
  }else MODELS.forEach(m=>sources.push({...m,hours:new Map(),ok:false,err:'Open-Meteo non raggiungibile'}));
  S.off=off;
- if(met.status==='fulfilled'){
-  try{const h=parseMet(met.value,off);sources.push({...METNO,hours:h,ok:h.size>0,err:h.size?null:'Nessun dato'})}
+ if(metJ){
+  try{const h=parseMet(metJ,off);sources.push({...METNO,hours:h,ok:h.size>0,err:h.size?null:'Nessun dato'})}
   catch(e){sources.push({...METNO,hours:new Map(),ok:false,err:'Risposta non valida'})}
  }else sources.push({...METNO,hours:new Map(),ok:false,err:'Non raggiungibile'});
+ const okN=sources.filter(s=>s.ok).length;
+ if(!okN){if(!prelim){document.body.classList.remove('skel');$('status').textContent='Non riesco a scaricare le previsioni. Controlla la connessione e riprova.'}return false}
  S.sources=sources;
  document.body.classList.remove('skel');
- const okN=sources.filter(s=>s.ok).length;
- if(!okN){$('status').textContent='Non riesco a scaricare le previsioni. Controlla la connessione e riprova.';return}
+ if(prelim){renderChips();render();return true}
  setTimeout(()=>loadArpav(loc),0);
  S.vl={};renderChips();route();
  if(window.GBNative&&GBNative.notifState){try{if(!JSON.parse(GBNative.notifState()).home)GBNative.setHome(loc.name,+loc.lat,+loc.lon)}catch(e){}}
- S.rel=null;S.w=null;loadRel(loc).then(()=>{if(S.loc===loc){render();if(document.body.dataset.v==='fonti')renderRel()}}).catch(()=>{if(S.loc===loc&&document.body.dataset.v==='fonti')$('affBox').innerHTML='<p class="note">Storico delle previsioni non disponibile ora: uso la media semplice.</p>'});
- $('status').textContent=S.stale?`Sei offline: mostro le ultime previsioni salvate, scaricate ${agoTxt(S.stale)}.`:`Media di ${okN} fonti su ${sources.length}. Aggiornato alle ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.`;
- document.body.classList.toggle('offline',!!S.stale);
- render();
+ S.rel=null;S.w=null;loadRel(loc).then(()=>{if(S.loc===loc){render();pushWidget();if(document.body.dataset.v==='fonti')renderRel()}}).catch(()=>{if(S.loc===loc&&document.body.dataset.v==='fonti')$('affBox').innerHTML='<p class="note">Storico delle previsioni non disponibile ora: uso la media semplice.</p>'});
+ $('status').textContent=staleAt?`Sei offline: mostro le ultime previsioni salvate, scaricate ${agoTxt(staleAt)}.`:`Media di ${okN} fonti su ${sources.length}. Aggiornato alle ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.`;
+ document.body.classList.toggle('offline',!!staleAt);
+ render();pushWidget();
+ return true;
 }
+
+/* the home-screen widget shows the same average as the app */
+function pushWidget(){
+ if(!(window.GBNative&&GBNative.setWidget)||!S.loc||S.stale)return;
+ try{
+  const nowMs=Date.now(),k=localKey(nowMs,S.off),c=hourAgg(k)||hourAgg(localKey(nowMs+3600e3,S.off));if(!c)return;
+  const hrs=[];let rain=null;
+  for(let i=1;i<=6;i++){const kk=localKey(nowMs+i*3600e3,S.off),h=hourAgg(kk);if(!h)continue;
+   if(i<=5)hrs.push(kk.slice(11,13)+': '+r0(h.t)+'°'+(h.wet>=.3?' '+Math.round(h.wet*100)+'%':''));
+   if(rain==null&&h.wet>=.5)rain='Pioggia probabile verso le '+kk.slice(11,13);}
+  if(c.wet>=.5)rain=c.cat===7?'Nevica ora':'Piove ora';
+  GBNative.setWidget(+S.loc.lat,+S.loc.lon,JSON.stringify({temp:r0(c.t)+'°',desc:CAT[c.cat],cat:c.cat,night:!isDay(k),feel:c.at!=null?'Percepita '+r0(c.at)+'°':'',hours:hrs.join('   '),rain:rain||'Niente pioggia nelle prossime 6 ore',n:c.n}));
+ }catch(e){}
+}
+
+/* refresh when the app comes back after a while, and on pull-down */
+function gbResume(){if(S.loc&&!S.loading&&Date.now()-(S.loadedAt||0)>30*60e3)load(S.loc,{quiet:true});else if(S.sources.length)render()}
+window.gbResume=gbResume;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')gbResume()});
+(function pullToRefresh(){
+ const ind=document.createElement('div');ind.id='ptr';ind.setAttribute('aria-hidden','true');document.body.appendChild(ind);
+ let y0=null,x0=0,dy=0;
+ addEventListener('touchstart',e=>{y0=null;if(scrollY>0||e.touches.length>1||e.target.closest('#map,input,select,textarea,#res,.week,.hours,.tabs,.arp,.chips,.scroll,svg,.errbox'))return;y0=e.touches[0].clientY;x0=e.touches[0].clientX;dy=0},{passive:true});
+ addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;const dx=e.touches[0].clientX-x0;
+  if(dy<=0||Math.abs(dx)>dy||scrollY>0){ind.classList.remove('on');ind.style.transform='';if(Math.abs(dx)>Math.abs(dy))y0=null;return}
+  ind.classList.add('on');ind.style.transform=`translate(-50%,${Math.min(dy,140)*.5}px)`;ind.textContent=dy>90?'Rilascia per aggiornare':'Tira giù per aggiornare'},{passive:true});
+ addEventListener('touchend',()=>{if(y0==null)return;y0=null;ind.classList.remove('on');ind.style.transform='';
+  if(dy>90&&S.loc&&!S.loading){load(S.loc,{quiet:true});scrollTo(0,0)}dy=0},{passive:true});
+})();
 
 /* ---------- aggregation ---------- */
 function isDay(key){if(S.dayMap.has(key))return !!S.dayMap.get(key);const h=+key.slice(11,13);return h>=7&&h<18}
@@ -1067,7 +1122,7 @@ async function loadArpav(loc){
  const z=arpavZone(loc);S.arpav=null;$('arpav').hidden=!z;if(!z)return;
  $('arpZone').textContent=z[1];$('arpLead').textContent='Scarico il bollettino dei previsori ARPA Veneto…';$('arpList').innerHTML='';
  let xml;
- try{xml=await nativeGet(ARPAV_URL)}catch(e){try{const r=await fetch(ARPAV_URL);if(!r.ok)throw 0;xml=await r.text()}catch(e2){
+ try{xml=await nativeGet(ARPAV_URL)}catch(e){try{const r=await tfetch(ARPAV_URL);if(!r.ok)throw 0;xml=await r.text()}catch(e2){
   if(S.loc===loc)$('arpLead').textContent=e.message==='noapp'?'Il sito ARPAV non permette di leggere il bollettino da una pagina web: lo vedi nell\'app Android di GB Meteo.':'Bollettino ARPAV non raggiungibile in questo momento.';return}}
  if(S.loc!==loc)return;
  const a=parseArpav(xml,z);if(!a){$('arpLead').textContent='Zona non trovata nel bollettino ARPAV.';return}
@@ -1392,7 +1447,7 @@ async function shareImage(){
 /* ---------- Venice tide ---------- */
 const VENICE=[45.4371,12.3326];
 const tideCat=cm=>cm>=140?['Eccezionale','#8e24aa']:cm>=110?['Molto sostenuta','#e60000']:cm>=80?['Sostenuta','#ff8c00']:['Normale','#2bb36a'];
-async function nativeOrFetch(url,json=true){try{const t=await nativeGet(url);return json?JSON.parse(t):t}catch(e){if(e.message!=='noapp'&&window.GBNative)throw e;const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);return json?r.json():r.text()}}
+async function nativeOrFetch(url,json=true){try{const t=await nativeGet(url);return json?JSON.parse(t):t}catch(e){if(e.message!=='noapp'&&window.GBNative)throw e;const r=await tfetch(url);if(!r.ok)throw new Error('HTTP '+r.status);return json?r.json():r.text()}}
 async function loadTide(loc){
  const sec=$('marea'),d=hav(+loc.lat,+loc.lon,VENICE[0],VENICE[1]);
  sec.hidden=d>60;if(d>60)return;
@@ -1530,7 +1585,7 @@ route();
  $('errClose').onclick=()=>{try{GBNative.clearError()}catch(x){}d.remove()};
 })();
 load(start).catch(e=>{$('status').textContent='Errore imprevisto: '+e.message});
-setInterval(()=>{if(S.loc&&document.visibilityState==='visible')load(S.loc)},30*60e3);
+setInterval(()=>{if(S.loc&&document.visibilityState==='visible'&&!S.loading)load(S.loc,{quiet:true})},30*60e3);
 }
 </script>
 </body>
