@@ -7,4 +7,4 @@ Previsioni meteo che fanno la media di più modelli (ECMWF, ICON, ICON-2I, Mét�
 
 ## Chiave di firma
 
-Se nei secrets del repository ci sono `KEYSTORE_BASE64` (il file .keystore in base64), `KEYSTORE_PASSWORD` e, facoltativo, `KEY_ALIAS`, l'APK viene firmato con quella chiave. Altrimenti si usa `app/gbmeteo.keystore`.
+L'APK viene firmato solo in GitHub Actions, con la chiave nei secrets del repository: `KEYSTORE_BASE64` (il file .p12 in base64), `KEYSTORE_PASSWORD` e, facoltativo, `KEY_ALIAS` (predefinito `gbmeteo`). Senza questi secrets la compilazione si ferma. La chiave non è nel repository: conservane una copia, perché senza la stessa chiave gli aggiornamenti non si installano sopra la versione già presente.
