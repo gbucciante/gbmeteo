@@ -118,8 +118,16 @@ public final class WeatherCore {
             hours.append(ht.getString(i).substring(11, 13)).append(": ").append(Math.round(htemp.optDouble(i, 0))).append("°");
             if (hp != null && hp.optInt(i, 0) >= 30) hours.append(" ").append(hp.optInt(i, 0)).append("%");
         }
-        String upd = new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date());
-        updateWidgets(c, name, t + "°", d, "Percepita " + feel + "°", hours.toString(), "Aggiornato alle " + upd);
+        // Widget: same multi-model average as the app; the single-model values above are only a fallback.
+        JSONObject w = null;
+        try { w = averaged(lat, lon, j.getJSONObject("minutely_15").optJSONArray("precipitation")); }
+        catch (Exception e) { logError(c, "media widget", e); }
+        if (w == null) {
+            w = new JSONObject();
+            w.put("temp", t + "°").put("desc", d).put("cat", catOf(cur.optInt("weather_code", 3))).put("night", false)
+                    .put("feel", "Percepita " + feel + "°").put("hours", hours.toString()).put("rain", "");
+        }
+        storeWidget(c, w);
 
         long now = System.currentTimeMillis();
         if (p.getBoolean("notify_rain", false)) {
@@ -171,19 +179,166 @@ public final class WeatherCore {
         }
     }
 
-    static void updateWidgets(Context c, String place, String temp, String desc, String feel, String hours, String upd) {
-        AppWidgetManager m = AppWidgetManager.getInstance(c);
-        int[] ids = m.getAppWidgetIds(new ComponentName(c, GBWidget.class));
-        if (ids == null || ids.length == 0) return;
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget);
-        rv.setTextViewText(R.id.w_place, place);
-        rv.setTextViewText(R.id.w_temp, temp);
-        rv.setTextViewText(R.id.w_desc, desc);
-        rv.setTextViewText(R.id.w_feel, feel);
-        rv.setTextViewText(R.id.w_hours, hours);
-        rv.setTextViewText(R.id.w_upd, upd);
-        rv.setOnClickPendingIntent(R.id.w_root, openApp(c));
-        m.updateAppWidget(ids, rv);
+    static final String[] MODELS = {"ecmwf_ifs025", "ecmwf_aifs025_single", "icon_seamless", "italia_meteo_arpae_icon_2i",
+            "meteoswiss_icon_ch2", "meteofrance_seamless", "knmi_harmonie_arome_europe", "dmi_harmonie_arome_europe",
+            "chmi_aladin_central_europe_2km", "ukmo_seamless", "gfs_seamless", "ncep_aigfs025", "gem_seamless", "jma_seamless",
+            "cma_grapes_global"};
+    static final String CORE = "ecmwf_ifs025,icon_seamless,italia_meteo_arpae_icon_2i,meteofrance_seamless,gfs_seamless,ukmo_seamless,gem_seamless";
+    static final String[] CAT = {"Sereno", "Poco nuvoloso", "Parzialmente nuvoloso", "Coperto", "Nebbia", "Pioggerella", "Pioggia", "Neve", "Temporale"};
+
+    /** Same categories as the app (wmoCat). */
+    static int catOf(int c) {
+        if (c >= 0 && c <= 3) return c;
+        if (c == 45 || c == 48) return 4;
+        if (c >= 51 && c <= 57) return 5;
+        if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 6;
+        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return 7;
+        if (c >= 95) return 8;
+        return 3;
+    }
+
+    /** One hour averaged over the models, as the app's hourAgg does (without the reliability weights). */
+    static final class Agg { double t = Double.NaN, at = Double.NaN, wet; int cat = 3, n; boolean night; }
+
+    static Agg agg(JSONObject h, int i) {
+        Agg a = new Agg();
+        double st = 0, sa = 0; int na = 0, np = 0, wet = 0;
+        int[] cats = new int[MODELS.length];
+        boolean[] isWet = new boolean[MODELS.length];
+        int nc = 0, dayVotes = 0, dayN = 0;
+        for (int m = 0; m < MODELS.length; m++) {
+            JSONArray t = h.optJSONArray("temperature_2m_" + MODELS[m]);
+            if (t == null || t.isNull(i)) continue;
+            st += t.optDouble(i); a.n++;
+            JSONArray at = h.optJSONArray("apparent_temperature_" + MODELS[m]);
+            if (at != null && !at.isNull(i)) { sa += at.optDouble(i); na++; }
+            JSONArray pr = h.optJSONArray("precipitation_" + MODELS[m]);
+            boolean w = false;
+            if (pr != null && !pr.isNull(i)) { np++; if (pr.optDouble(i) >= 0.1) { wet++; w = true; } }
+            JSONArray wc = h.optJSONArray("weather_code_" + MODELS[m]);
+            if (wc != null && !wc.isNull(i)) { cats[nc] = catOf(wc.optInt(i)); isWet[nc] = cats[nc] >= 5; nc++; }
+            JSONArray dy = h.optJSONArray("is_day_" + MODELS[m]);
+            if (dy != null && !dy.isNull(i)) { dayN++; dayVotes += dy.optInt(i); }
+        }
+        if (a.n == 0) return null;
+        JSONArray dy0 = h.optJSONArray("is_day");
+        if (dayN == 0 && dy0 != null && !dy0.isNull(i)) { dayN = 1; dayVotes = dy0.optInt(i); }
+        a.t = st / a.n;
+        if (na > 0) a.at = sa / na;
+        a.wet = np > 0 ? (double) wet / np : 0;
+        a.night = dayN > 0 && dayVotes * 2 < dayN;
+        // vote: wet categories win when at least half the models expect rain
+        boolean anyWet = false, anyDry = false;
+        for (int k = 0; k < nc; k++) { if (isWet[k]) anyWet = true; else anyDry = true; }
+        boolean useWet = (a.wet >= 0.5 && anyWet) || !anyDry;
+        int[] count = new int[9];
+        for (int k = 0; k < nc; k++) if (isWet[k] == useWet) count[cats[k]]++;
+        int best = -1;
+        for (int k = 0; k < 9; k++) if (count[k] > 0 && (best < 0 || count[k] >= count[best])) best = k;
+        if (best >= 0) a.cat = best;
+        return a;
+    }
+
+    static JSONObject averaged(String lat, String lon, JSONArray minutely) throws Exception {
+        StringBuilder ms = new StringBuilder();
+        for (String m : MODELS) { if (ms.length() > 0) ms.append(','); ms.append(m); }
+        String base = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+                + "&hourly=temperature_2m,apparent_temperature,weather_code,precipitation,is_day&past_hours=1&forecast_hours=8&timezone=auto&models=";
+        JSONObject j;
+        try { j = new JSONObject(get(base + ms)); }
+        catch (Exception e) { j = new JSONObject(get(base + CORE)); }  // same fallback as the app
+        JSONObject h = j.getJSONObject("hourly");
+        JSONArray time = h.getJSONArray("time");
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH", Locale.ITALY);
+        f.setTimeZone(TimeZone.getTimeZone("GMT"));
+        String nowKey = f.format(new Date(System.currentTimeMillis() + j.optLong("utc_offset_seconds", 0) * 1000L));
+        int i0 = -1;
+        for (int i = 0; i < time.length(); i++) if (time.getString(i).startsWith(nowKey)) { i0 = i; break; }
+        if (i0 < 0) return null;
+        Agg c = agg(h, i0);
+        if (c == null) return null;
+        StringBuilder hours = new StringBuilder();
+        String rain = null;
+        for (int k = 1; k <= 6 && i0 + k < time.length(); k++) {
+            Agg a = agg(h, i0 + k);
+            if (a == null) continue;
+            String hh = time.getString(i0 + k).substring(11, 13);
+            if (k <= 5) {
+                if (hours.length() > 0) hours.append("   ");
+                hours.append(hh).append(": ").append(Math.round(a.t)).append("°");
+                if (a.wet >= 0.3) hours.append(" ").append(Math.round(a.wet * 100)).append("%");
+            }
+            if (rain == null && a.wet >= 0.5) rain = "Pioggia probabile verso le " + hh;
+        }
+        // the next two hours: 15-minute precipitation is more precise than the hourly vote
+        if (minutely != null) {
+            boolean now = minutely.optDouble(0, 0) >= 0.1;
+            int hit = -1;
+            for (int k = 1; k < minutely.length(); k++) if (minutely.optDouble(k, 0) >= 0.2) { hit = k; break; }
+            if (!now && hit > 0) rain = "Pioggia tra circa " + (hit * 15) + " minuti";
+        }
+        if (c.wet >= 0.5) rain = c.cat == 7 ? "Nevica ora" : "Piove ora";
+        JSONObject w = new JSONObject();
+        w.put("temp", Math.round(c.t) + "°").put("desc", CAT[c.cat]).put("cat", c.cat).put("night", c.night)
+                .put("feel", Double.isNaN(c.at) ? "" : "Percepita " + Math.round(c.at) + "°")
+                .put("hours", hours.toString()).put("rain", rain == null ? "Niente pioggia nelle prossime 6 ore" : rain)
+                .put("n", c.n);
+        return w;
+    }
+
+    /** From the page: what the app has just shown, if it is the home location. */
+    static void widgetFromApp(Context c, double lat, double lon, String json) throws Exception {
+        SharedPreferences p = prefs(c);
+        String hl = p.getString("home_lat", null), ho = p.getString("home_lon", null);
+        if (hl == null || ho == null) return;
+        if (Math.abs(Double.parseDouble(hl) - lat) > 0.01 || Math.abs(Double.parseDouble(ho) - lon) > 0.01) return;
+        storeWidget(c, new JSONObject(json));
+    }
+
+    static void storeWidget(Context c, JSONObject w) throws Exception {
+        w.put("at", System.currentTimeMillis());
+        prefs(c).edit().putString("widget", w.toString()).apply();
+        redrawWidgets(c);
+    }
+
+    static int iconOf(int cat, boolean night) {
+        switch (cat) {
+            case 0: return night ? R.drawable.ic_w_moon : R.drawable.ic_w_sun;
+            case 1: case 2: return night ? R.drawable.ic_w_partly_night : R.drawable.ic_w_partly;
+            case 4: return R.drawable.ic_w_fog;
+            case 5: case 6: return R.drawable.ic_w_rain;
+            case 7: return R.drawable.ic_w_snow;
+            case 8: return R.drawable.ic_w_storm;
+            default: return R.drawable.ic_w_cloud;
+        }
+    }
+
+    static void redrawWidgets(Context c) {
+        try {
+            AppWidgetManager m = AppWidgetManager.getInstance(c);
+            int[] ids = m.getAppWidgetIds(new ComponentName(c, GBWidget.class));
+            if (ids == null || ids.length == 0) return;
+            SharedPreferences p = prefs(c);
+            RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget);
+            String raw = p.getString("widget", null);
+            rv.setTextViewText(R.id.w_place, p.getString("home_name", "GB Meteo"));
+            if (raw != null) {
+                JSONObject w = new JSONObject(raw);
+                rv.setTextViewText(R.id.w_temp, w.optString("temp", "--°"));
+                rv.setTextViewText(R.id.w_desc, w.optString("desc", ""));
+                rv.setTextViewText(R.id.w_feel, w.optString("feel", ""));
+                rv.setTextViewText(R.id.w_hours, w.optString("hours", ""));
+                rv.setTextViewText(R.id.w_rain, w.optString("rain", ""));
+                rv.setImageViewResource(R.id.w_icon, iconOf(w.optInt("cat", 3), w.optBoolean("night", false)));
+                String upd = new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(w.optLong("at", System.currentTimeMillis())));
+                int n = w.optInt("n", 0);
+                rv.setTextViewText(R.id.w_upd, "ore " + upd + (n > 1 ? " · " + n + " fonti" : ""));
+            }
+            rv.setOnClickPendingIntent(R.id.w_root, openApp(c));
+            Intent r = new Intent(c, GBWidget.class).setAction(GBWidget.REFRESH);
+            rv.setOnClickPendingIntent(R.id.w_refresh, PendingIntent.getBroadcast(c, 1, r, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            m.updateAppWidget(ids, rv);
+        } catch (Exception e) { logError(c, "widget", e); }
     }
 
     static PendingIntent openApp(Context c) {
@@ -233,12 +388,21 @@ public final class WeatherCore {
         if (stamp == null) return;
         SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", Locale.ITALY);
         f.setTimeZone(TimeZone.getTimeZone("Europe/Rome"));
-        String today = f.format(new Date());
-        String day;
-        if (stamp.startsWith(today)) day = "today";
-        else if (stamp.substring(0, 8).equals(f.format(new Date(System.currentTimeMillis() - 86400_000L)))) day = "tomorrow";
-        else return;
-        JSONArray feats = new JSONObject(get("https://raw.githubusercontent.com/" + DPC + "/master/files/geojson/" + stamp + "_" + day + ".json")).getJSONArray("features");
+        long nowMs = System.currentTimeMillis();
+        String today = f.format(new Date(nowMs)), yesterday = f.format(new Date(nowMs - 86400_000L)),
+                tomorrow = f.format(new Date(nowMs + 86400_000L));
+        String sd = stamp.substring(0, 8);
+        // the bulletin covers its own day ("today") and the next ("tomorrow")
+        if (sd.equals(today)) {
+            alertFor(c, place, lat, lon, stamp, "today", today, "Oggi", 2);
+            alertFor(c, place, lat, lon, stamp, "tomorrow", tomorrow, "Domani", 3);
+        } else if (sd.equals(yesterday)) {
+            alertFor(c, place, lat, lon, stamp, "tomorrow", today, "Oggi", 2);
+        }
+    }
+
+    static void alertFor(Context c, String place, double lat, double lon, String stamp, String part, String date, String label, int nid) throws Exception {
+        JSONArray feats = new JSONObject(get("https://raw.githubusercontent.com/" + DPC + "/master/files/geojson/" + stamp + "_" + part + ".json")).getJSONArray("features");
         for (int i = 0; i < feats.length(); i++) {
             JSONObject ft1 = feats.getJSONObject(i);
             if (!contains(ft1.optJSONObject("geometry"), lon, lat)) continue;
@@ -246,15 +410,15 @@ public final class WeatherCore {
             if (pr == null) return;
             int lt = level(pr.optString("Per rischio temporali")), lg = level(pr.optString("Per rischio idrogeologico")), li = level(pr.optString("Per rischio idraulico"));
             int mx = Math.max(lt, Math.max(lg, li));
-            String key = stamp + day + mx;
             SharedPreferences p = prefs(c);
-            if (mx >= 1 && !key.equals(p.getString("last_alert", ""))) {
-                StringBuilder sb = new StringBuilder("Oggi a " + place + ":");
+            // one notification per day, again only if a later bulletin raises the level
+            if (mx >= 1 && mx > p.getInt("alert_" + date, 0)) {
+                StringBuilder sb = new StringBuilder(label + " a " + place + ":");
                 if (lt > 0) sb.append(" allerta ").append(NAMES[lt]).append(" per temporali.");
                 if (lg > 0) sb.append(" allerta ").append(NAMES[lg]).append(" per frane e piogge.");
                 if (li > 0) sb.append(" allerta ").append(NAMES[li]).append(" per i fiumi.");
-                notify(c, 2, "Allerta " + NAMES[mx] + " della Protezione Civile", sb.toString());
-                p.edit().putString("last_alert", key).apply();
+                notify(c, nid, label + ": allerta " + NAMES[mx] + " della Protezione Civile", sb.toString());
+                p.edit().putInt("alert_" + date, mx).apply();
             }
             return;
         }

@@ -17,6 +17,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "GB_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "GB_KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
+            echo "GB_KEY_ALIAS=${KS_ALIAS:-gbmeteo}" >> "$GITHUB_ENV"
+            echo "Firma con la chiave dei secrets"
+          else
+            echo "::error::Manca il secret KEYSTORE_BASE64: aggiungilo in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
       - name: Build
         run: gradle --no-daemon assembleRelease
       - name: Rename

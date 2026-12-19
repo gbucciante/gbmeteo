@@ -149,6 +149,13 @@ public class MainActivity extends Activity {
             catch (Throwable t) { WeatherCore.logError(MainActivity.this, "job", t); }
         }
 
+        /** The page sends what it shows, so the widget matches the app (only for the home location). */
+        @JavascriptInterface
+        public void setWidget(double lat, double lon, String json) {
+            try { WeatherCore.widgetFromApp(MainActivity.this, lat, lon, json); }
+            catch (Throwable t) { WeatherCore.logError(MainActivity.this, "widget", t); }
+        }
+
         @JavascriptInterface
         public void setThresholds(String json) {
             WeatherCore.prefs(MainActivity.this).edit().putString("thresholds", json).apply();
@@ -249,6 +256,12 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, hasLocation(), false);
             geoCallback = null;
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.gbResume&&gbResume()", null);
     }
 
     @Override
