@@ -7,14 +7,12 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
-import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.widget.RemoteViews;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -104,8 +102,11 @@ public final class WeatherCore {
         if (name == null) return;
         String lat = p.getString("home_lat", "0"), lon = p.getString("home_lon", "0");
         JSONObject j = new JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                + "&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,precipitation_probability,wind_gusts_10m,snowfall"
-                + "&minutely_15=precipitation&forecast_hours=72&forecast_minutely_15=8&timezone=auto"));
+                + "&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,precipitation_probability,wind_gusts_10m,snowfall,is_day&daily=sunrise,sunset,uv_index_max"
+                + "&minutely_15=precipitation&forecast_hours=72&forecast_minutely_15=12&timezone=auto"));
+        if (!sameHome(p, lat, lon)) return;  // the place changed meanwhile: another run follows
+        storeNowcast(p, j);
+        storeSun(p, j);
         JSONObject cur = j.getJSONObject("current");
         long t = Math.round(cur.optDouble("temperature_2m", 0));
         long feel = Math.round(cur.optDouble("apparent_temperature", 0));
@@ -118,18 +119,29 @@ public final class WeatherCore {
             hours.append(ht.getString(i).substring(11, 13)).append(": ").append(Math.round(htemp.optDouble(i, 0))).append("°");
             if (hp != null && hp.optInt(i, 0) >= 30) hours.append(" ").append(hp.optInt(i, 0)).append("%");
         }
+        long off = j.optLong("utc_offset_seconds", 0), h0 = hourStart(off);
+        JSONArray hs = new JSONArray(), hwc = h.optJSONArray("weather_code"), hday = h.optJSONArray("is_day");
+        for (int i = 0; i < ht.length() && i <= 12; i++) {
+            if (htemp.isNull(i)) continue;
+            hs.put(hour(ht.getString(i), h0 + i * Widgets.HOUR, htemp.optDouble(i), catOf(hwc == null ? 3 : hwc.optInt(i, 3)),
+                    hday != null && hday.optInt(i, 1) == 0, hp == null ? 0 : hp.optInt(i, 0)));
+        }
         // Widget: same multi-model average as the app; the single-model values above are only a fallback.
         JSONObject w = null;
         try { w = averaged(lat, lon, j.getJSONObject("minutely_15").optJSONArray("precipitation")); }
         catch (Exception e) { logError(c, "media widget", e); }
         if (w == null) {
             w = new JSONObject();
-            w.put("temp", t + "°").put("desc", d).put("cat", catOf(cur.optInt("weather_code", 3))).put("night", false)
-                    .put("feel", "Percepita " + feel + "°").put("hours", hours.toString()).put("rain", "");
+            w.put("temp", t + "°").put("desc", d).put("cat", catOf(cur.optInt("weather_code", 3))).put("night", hday != null && hday.optInt(0, 1) == 0)
+                    .put("feel", "Percepita " + feel + "°").put("hours", hours.toString()).put("rain", "").put("hs", hs);
         }
+        if (!sameHome(p, lat, lon)) return;
+        long now = System.currentTimeMillis();
+        try { extras(c, p, lat, lon, now); } catch (java.io.IOException ignored) { /* no network: next round */ }
+        catch (Exception e) { logError(c, "dati widget", e); }
+        if (!sameHome(p, lat, lon)) return;
         storeWidget(c, w);
 
-        long now = System.currentTimeMillis();
         if (p.getBoolean("notify_rain", false)) {
             JSONArray mp = j.getJSONObject("minutely_15").getJSONArray("precipitation");
             double first = mp.optDouble(0, 0);
@@ -143,10 +155,85 @@ public final class WeatherCore {
         if (p.getBoolean("notify_rain", false) || p.getBoolean("notify_alerts", false)) {
             try { checkThresholds(c, name, j); } catch (Exception e) { logError(c, "soglie", e); }
         }
-        if (p.getBoolean("notify_alerts", false) && now - p.getLong("last_alert_check", 0) > 3 * 3600_000L) {
+        if ((p.getBoolean("notify_alerts", false) || Widgets.has(c, Widgets.WAlert.class)) 
+                && (p.getString("dpc", null) == null || now - p.getLong("last_alert_check", 0) > 3 * 3600_000L)) {
             p.edit().putLong("last_alert_check", now).apply();
-            checkAlerts(c, name, Double.parseDouble(lat), Double.parseDouble(lon));
+            try { checkAlerts(c, name, Double.parseDouble(lat), Double.parseDouble(lon)); }
+            catch (Exception e) {
+                p.edit().putLong("last_alert_check", now - 3 * 3600_000L + 20 * 60_000L).apply();  // try again at the next round
+                throw e;
+            }
+            Widgets.redraw(c);
         }
+    }
+
+    static boolean sameHome(SharedPreferences p, String lat, String lon) {
+        return lat.equals(p.getString("home_lat", "0")) && lon.equals(p.getString("home_lon", "0"));
+    }
+
+    /** Start of the current hour at a place with this offset from GMT (some zones are not on the full hour). */
+    static long hourStart(long off) {
+        long ms = System.currentTimeMillis() + off * 1000L;
+        return ms - ms % Widgets.HOUR - off * 1000L;
+    }
+
+    static JSONObject hour(String time, long epoch, double t, int cat, boolean night, long wet) throws Exception {
+        return new JSONObject().put("h", time.substring(11, 13)).put("e", epoch).put("t", Math.round(t)).put("c", cat).put("n", night).put("w", wet);
+    }
+
+    static void storeNowcast(SharedPreferences p, JSONObject j) throws Exception {
+        JSONObject m = j.optJSONObject("minutely_15");
+        if (m == null || m.optJSONArray("time") == null || m.getJSONArray("time").length() == 0) return;
+        long off = j.optLong("utc_offset_seconds", 0);
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ITALY);
+        f.setTimeZone(TimeZone.getTimeZone("GMT"));
+        long e = f.parse(m.getJSONArray("time").getString(0)).getTime() - off * 1000L;
+        p.edit().putString("nowcast", new JSONObject().put("at", System.currentTimeMillis()).put("off", off).put("e", e)
+                .put("v", m.getJSONArray("precipitation")).toString()).apply();
+    }
+
+    static void storeSun(SharedPreferences p, JSONObject j) throws Exception {
+        JSONObject d = j.optJSONObject("daily");
+        if (d == null) return;
+        JSONArray t = d.getJSONArray("time"), sr = d.getJSONArray("sunrise"), ss = d.getJSONArray("sunset"), uv = d.optJSONArray("uv_index_max");
+        JSONObject days = new JSONObject();
+        for (int i = 0; i < t.length(); i++) {
+            JSONObject o = new JSONObject();
+            if (sr.optString(i).length() >= 16) o.put("sr", sr.getString(i).substring(11, 16));
+            if (ss.optString(i).length() >= 16) o.put("ss", ss.getString(i).substring(11, 16));
+            if (uv != null && !uv.isNull(i)) o.put("uv", Math.round(uv.getDouble(i)));
+            days.put(t.getString(i), o);
+        }
+        p.edit().putString("sun", new JSONObject().put("at", System.currentTimeMillis()).put("off", j.optLong("utc_offset_seconds", 0)).put("days", days).toString()).apply();
+    }
+
+    static long savedAt(SharedPreferences p, String key) throws Exception {
+        String s = p.getString(key, null);
+        return s == null ? 0 : new JSONObject(s).optLong("at", 0);
+    }
+
+    /** Data that only some widgets show: downloaded only if they are on the home screen, and less often. */
+    static void extras(Context c, SharedPreferences p, String lat, String lon, long now) throws Exception {
+        if ((Widgets.has(c, Widgets.WWeek.class) || Widgets.has(c, Widgets.WNow.class)) && now - savedAt(p, "week") > 2 * 3600_000L) {
+            JSONObject w = week(lat, lon);
+            if (w != null && sameHome(p, lat, lon)) p.edit().putString("week", w.toString()).apply();
+        }
+        if (Widgets.has(c, Widgets.WSun.class) && now - savedAt(p, "air") > 3600_000L) {
+            JSONObject a = new JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon + "&current=european_aqi&timezone=auto")).getJSONObject("current");
+            if (!a.isNull("european_aqi") && sameHome(p, lat, lon))
+                p.edit().putString("air", new JSONObject().put("at", now).put("aqi", Math.round(a.getDouble("european_aqi"))).toString()).apply();
+        }
+    }
+
+    /** The place of widgets and notifications; what was saved for the previous place is dropped. */
+    static void setHome(Context c, String name, String lat, String lon) {
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor e = p.edit();
+        if (!sameHome(p, lat, lon)) {
+            for (String k : new String[]{"widget", "week", "nowcast", "sun", "air", "dpc", "last_alert_check"}) e.remove(k);
+        }
+        e.putString("home_name", name).putString("home_lat", lat).putString("home_lon", lon).apply();
+        redrawWidgets(c);
     }
 
     /** Personal thresholds set in the app (frost, heat, wind, snow): one notification per type and day. */
@@ -204,7 +291,6 @@ public final class WeatherCore {
         Agg a = new Agg();
         double st = 0, sa = 0; int na = 0, np = 0, wet = 0;
         int[] cats = new int[MODELS.length];
-        boolean[] isWet = new boolean[MODELS.length];
         int nc = 0, dayVotes = 0, dayN = 0;
         for (int m = 0; m < MODELS.length; m++) {
             JSONArray t = h.optJSONArray("temperature_2m_" + MODELS[m]);
@@ -213,10 +299,9 @@ public final class WeatherCore {
             JSONArray at = h.optJSONArray("apparent_temperature_" + MODELS[m]);
             if (at != null && !at.isNull(i)) { sa += at.optDouble(i); na++; }
             JSONArray pr = h.optJSONArray("precipitation_" + MODELS[m]);
-            boolean w = false;
-            if (pr != null && !pr.isNull(i)) { np++; if (pr.optDouble(i) >= 0.1) { wet++; w = true; } }
+            if (pr != null && !pr.isNull(i)) { np++; if (pr.optDouble(i) >= 0.1) wet++; }
             JSONArray wc = h.optJSONArray("weather_code_" + MODELS[m]);
-            if (wc != null && !wc.isNull(i)) { cats[nc] = catOf(wc.optInt(i)); isWet[nc] = cats[nc] >= 5; nc++; }
+            if (wc != null && !wc.isNull(i)) { cats[nc++] = catOf(wc.optInt(i)); }
             JSONArray dy = h.optJSONArray("is_day_" + MODELS[m]);
             if (dy != null && !dy.isNull(i)) { dayN++; dayVotes += dy.optInt(i); }
         }
@@ -227,26 +312,87 @@ public final class WeatherCore {
         if (na > 0) a.at = sa / na;
         a.wet = np > 0 ? (double) wet / np : 0;
         a.night = dayN > 0 && dayVotes * 2 < dayN;
-        // vote: wet categories win when at least half the models expect rain
-        boolean anyWet = false, anyDry = false;
-        for (int k = 0; k < nc; k++) { if (isWet[k]) anyWet = true; else anyDry = true; }
-        boolean useWet = (a.wet >= 0.5 && anyWet) || !anyDry;
-        int[] count = new int[9];
-        for (int k = 0; k < nc; k++) if (isWet[k] == useWet) count[cats[k]]++;
-        int best = -1;
-        for (int k = 0; k < 9; k++) if (count[k] > 0 && (best < 0 || count[k] >= count[best])) best = k;
-        if (best >= 0) a.cat = best;
+        a.cat = vote(cats, nc, a.wet);
         return a;
     }
 
-    static JSONObject averaged(String lat, String lon, JSONArray minutely) throws Exception {
+    /** Wet categories win when at least half the models expect rain; ties go to the worse weather, as in the app. */
+    static int vote(int[] cats, int nc, double wet) {
+        boolean anyWet = false, anyDry = false;
+        for (int k = 0; k < nc; k++) { if (cats[k] >= 5) anyWet = true; else anyDry = true; }
+        boolean useWet = (wet >= 0.5 && anyWet) || !anyDry;
+        int[] count = new int[9];
+        for (int k = 0; k < nc; k++) if ((cats[k] >= 5) == useWet) count[cats[k]]++;
+        int best = -1;
+        for (int k = 0; k < 9; k++) if (count[k] > 0 && (best < 0 || count[k] >= count[best])) best = k;
+        return best < 0 ? 3 : best;
+    }
+
+    /** The multi-model hourly forecast, with the same fallback to the core models as the app. */
+    static JSONObject models(String lat, String lon, String vars, String span) throws Exception {
         StringBuilder ms = new StringBuilder();
         for (String m : MODELS) { if (ms.length() > 0) ms.append(','); ms.append(m); }
         String base = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                + "&hourly=temperature_2m,apparent_temperature,weather_code,precipitation,is_day&past_hours=1&forecast_hours=8&timezone=auto&models=";
-        JSONObject j;
-        try { j = new JSONObject(get(base + ms)); }
-        catch (Exception e) { j = new JSONObject(get(base + CORE)); }  // same fallback as the app
+                + "&hourly=" + vars + "&" + span + "&timezone=auto&models=";
+        try { return new JSONObject(get(base + ms)); }
+        catch (Exception e) { return new JSONObject(get(base + CORE)); }
+    }
+
+    static JSONObject week(String lat, String lon) throws Exception {
+        return weekOf(models(lat, lon, "temperature_2m,weather_code,precipitation", "forecast_days=7"), System.currentTimeMillis());
+    }
+
+    /** Days averaged over the models, as the app's srcDay and dayAgg do (without ARPAV and the reliability weights). */
+    static JSONObject weekOf(JSONObject j, long now) throws Exception {
+        JSONObject h = j.getJSONObject("hourly");
+        JSONArray time = h.getJSONArray("time"), ds = new JSONArray();
+        long off = j.optLong("utc_offset_seconds", 0);
+        String today = Widgets.local("yyyy-MM-dd", now, off);
+        int hourNow = Integer.parseInt(Widgets.local("HH", now, off));
+        for (int from = 0; from < time.length(); ) {
+            String day = time.getString(from).substring(0, 10);
+            int to = from;
+            while (to < time.length() && time.getString(to).startsWith(day)) to++;
+            int need = day.equals(today) ? Math.max(1, Math.min(20, 23 - hourNow)) : 20;
+            double lo = 0, hi = 0;
+            int n = 0, wet = 0;
+            int[] cats = new int[MODELS.length];
+            for (String m : MODELS) {
+                JSONArray t = h.optJSONArray("temperature_2m_" + m), pr = h.optJSONArray("precipitation_" + m), wc = h.optJSONArray("weather_code_" + m);
+                if (t == null) continue;
+                double mn = Double.MAX_VALUE, mx = -Double.MAX_VALUE, mm = 0;
+                int[] all = new int[to - from], lit = new int[to - from], rainy = new int[to - from];
+                int seen = 0, na = 0, nl = 0, nr = 0;
+                boolean storm = false;
+                for (int i = from; i < to; i++) {
+                    if (t.isNull(i)) continue;
+                    seen++;
+                    mn = Math.min(mn, t.getDouble(i)); mx = Math.max(mx, t.getDouble(i));
+                    if (pr != null && !pr.isNull(i)) mm += pr.getDouble(i);
+                    if (wc == null || wc.isNull(i)) continue;
+                    int cat = catOf(wc.getInt(i)), hh = Integer.parseInt(time.getString(i).substring(11, 13));
+                    if (cat >= 5) { rainy[nr++] = cat; storm |= cat == 8; }
+                    else { all[na++] = cat; if (hh >= 8 && hh <= 17) lit[nl++] = cat; }
+                }
+                if (seen < need) continue;
+                cats[n++] = mm >= 1 ? (storm ? 8 : nr > 0 ? vote(rainy, nr, 1) : 6) : nl > 0 ? vote(lit, nl, 0) : vote(all, na, 0);
+                if (mm >= 1) wet++;
+                lo += mn; hi += mx;
+            }
+            if (n > 0) {
+                double w = (double) wet / n;
+                ds.put(new JSONObject().put("d", day).put("lo", Math.round(lo / n)).put("hi", Math.round(hi / n)).put("c", vote(cats, n, w)).put("w", Math.round(w * 100)));
+            }
+            from = to;
+        }
+        return ds.length() == 0 ? null : new JSONObject().put("at", now).put("off", off).put("ds", ds);
+    }
+
+    static JSONObject averaged(String lat, String lon, JSONArray minutely) throws Exception {
+        return averagedOf(models(lat, lon, "temperature_2m,apparent_temperature,weather_code,precipitation,is_day", "past_hours=1&forecast_hours=14"), minutely);
+    }
+
+    static JSONObject averagedOf(JSONObject j, JSONArray minutely) throws Exception {
         JSONObject h = j.getJSONObject("hourly");
         JSONArray time = h.getJSONArray("time");
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH", Locale.ITALY);
@@ -259,6 +405,12 @@ public final class WeatherCore {
         if (c == null) return null;
         StringBuilder hours = new StringBuilder();
         String rain = null;
+        long h0 = hourStart(j.optLong("utc_offset_seconds", 0));
+        JSONArray hs = new JSONArray();
+        for (int k = 0; k <= 12 && i0 + k < time.length(); k++) {
+            Agg a = agg(h, i0 + k);
+            if (a != null) hs.put(hour(time.getString(i0 + k), h0 + k * Widgets.HOUR, a.t, a.cat, a.night, Math.round(a.wet * 100)));
+        }
         for (int k = 1; k <= 6 && i0 + k < time.length(); k++) {
             Agg a = agg(h, i0 + k);
             if (a == null) continue;
@@ -274,7 +426,7 @@ public final class WeatherCore {
         if (minutely != null) {
             boolean now = minutely.optDouble(0, 0) >= 0.1;
             int hit = -1;
-            for (int k = 1; k < minutely.length(); k++) if (minutely.optDouble(k, 0) >= 0.2) { hit = k; break; }
+            for (int k = 1; k < minutely.length() && k < 8; k++) if (minutely.optDouble(k, 0) >= 0.2) { hit = k; break; }
             if (!now && hit > 0) rain = "Pioggia tra circa " + (hit * 15) + " minuti";
         }
         if (c.wet >= 0.5) rain = c.cat == 7 ? "Nevica ora" : "Piove ora";
@@ -282,7 +434,7 @@ public final class WeatherCore {
         w.put("temp", Math.round(c.t) + "°").put("desc", CAT[c.cat]).put("cat", c.cat).put("night", c.night)
                 .put("feel", Double.isNaN(c.at) ? "" : "Percepita " + Math.round(c.at) + "°")
                 .put("hours", hours.toString()).put("rain", rain == null ? "Niente pioggia nelle prossime 6 ore" : rain)
-                .put("n", c.n);
+                .put("n", c.n).put("hs", hs);
         return w;
     }
 
@@ -292,7 +444,11 @@ public final class WeatherCore {
         String hl = p.getString("home_lat", null), ho = p.getString("home_lon", null);
         if (hl == null || ho == null) return;
         if (Math.abs(Double.parseDouble(hl) - lat) > 0.01 || Math.abs(Double.parseDouble(ho) - lon) > 0.01) return;
-        storeWidget(c, new JSONObject(json));
+        JSONObject w = new JSONObject(json), week = w.optJSONObject("week");
+        w.remove("week");
+        if (week != null && week.optJSONArray("ds") != null && week.getJSONArray("ds").length() > 0)
+            p.edit().putString("week", week.put("at", System.currentTimeMillis()).toString()).apply();
+        storeWidget(c, w);
     }
 
     static void storeWidget(Context c, JSONObject w) throws Exception {
@@ -313,33 +469,7 @@ public final class WeatherCore {
         }
     }
 
-    static void redrawWidgets(Context c) {
-        try {
-            AppWidgetManager m = AppWidgetManager.getInstance(c);
-            int[] ids = m.getAppWidgetIds(new ComponentName(c, GBWidget.class));
-            if (ids == null || ids.length == 0) return;
-            SharedPreferences p = prefs(c);
-            RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget);
-            String raw = p.getString("widget", null);
-            rv.setTextViewText(R.id.w_place, p.getString("home_name", "GB Meteo"));
-            if (raw != null) {
-                JSONObject w = new JSONObject(raw);
-                rv.setTextViewText(R.id.w_temp, w.optString("temp", "--°"));
-                rv.setTextViewText(R.id.w_desc, w.optString("desc", ""));
-                rv.setTextViewText(R.id.w_feel, w.optString("feel", ""));
-                rv.setTextViewText(R.id.w_hours, w.optString("hours", ""));
-                rv.setTextViewText(R.id.w_rain, w.optString("rain", ""));
-                rv.setImageViewResource(R.id.w_icon, iconOf(w.optInt("cat", 3), w.optBoolean("night", false)));
-                String upd = new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(w.optLong("at", System.currentTimeMillis())));
-                int n = w.optInt("n", 0);
-                rv.setTextViewText(R.id.w_upd, "ore " + upd + (n > 1 ? " · " + n + " fonti" : ""));
-            }
-            rv.setOnClickPendingIntent(R.id.w_root, openApp(c));
-            Intent r = new Intent(c, GBWidget.class).setAction(GBWidget.REFRESH);
-            rv.setOnClickPendingIntent(R.id.w_refresh, PendingIntent.getBroadcast(c, 1, r, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-            m.updateAppWidget(ids, rv);
-        } catch (Exception e) { logError(c, "widget", e); }
-    }
+    static void redrawWidgets(Context c) { Widgets.redraw(c); }
 
     static PendingIntent openApp(Context c) {
         Intent i = new Intent(c, MainActivity.class);
@@ -392,23 +522,28 @@ public final class WeatherCore {
         String today = f.format(new Date(nowMs)), yesterday = f.format(new Date(nowMs - 86400_000L)),
                 tomorrow = f.format(new Date(nowMs + 86400_000L));
         String sd = stamp.substring(0, 8);
+        JSONObject days = new JSONObject();
         // the bulletin covers its own day ("today") and the next ("tomorrow")
         if (sd.equals(today)) {
-            alertFor(c, place, lat, lon, stamp, "today", today, "Oggi", 2);
-            alertFor(c, place, lat, lon, stamp, "tomorrow", tomorrow, "Domani", 3);
+            alertFor(c, place, lat, lon, stamp, "today", today, "Oggi", 2, days);
+            alertFor(c, place, lat, lon, stamp, "tomorrow", tomorrow, "Domani", 3, days);
         } else if (sd.equals(yesterday)) {
-            alertFor(c, place, lat, lon, stamp, "tomorrow", today, "Oggi", 2);
+            alertFor(c, place, lat, lon, stamp, "tomorrow", today, "Oggi", 2, days);
         }
+        prefs(c).edit().putString("dpc", new JSONObject().put("at", nowMs).put("days", days).toString()).apply();
     }
 
-    static void alertFor(Context c, String place, double lat, double lon, String stamp, String part, String date, String label, int nid) throws Exception {
+    static void alertFor(Context c, String place, double lat, double lon, String stamp, String part, String date, String label, int nid, JSONObject days) throws Exception {
         JSONArray feats = new JSONObject(get("https://raw.githubusercontent.com/" + DPC + "/master/files/geojson/" + stamp + "_" + part + ".json")).getJSONArray("features");
+        days.put(date, new JSONObject().put("out", true));  // replaced below when the place is inside a zone
         for (int i = 0; i < feats.length(); i++) {
             JSONObject ft1 = feats.getJSONObject(i);
             if (!contains(ft1.optJSONObject("geometry"), lon, lat)) continue;
             JSONObject pr = ft1.optJSONObject("properties");
             if (pr == null) return;
             int lt = level(pr.optString("Per rischio temporali")), lg = level(pr.optString("Per rischio idrogeologico")), li = level(pr.optString("Per rischio idraulico"));
+            days.put(date, new JSONObject().put("lt", lt).put("lg", lg).put("li", li));
+            if (!prefs(c).getBoolean("notify_alerts", false)) return;  // only the widget asked for it
             int mx = Math.max(lt, Math.max(lg, li));
             SharedPreferences p = prefs(c);
             // one notification per day, again only if a later bulletin raises the level

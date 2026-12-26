@@ -9,6 +9,7 @@ public class WeatherJob extends JobService {
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
             try { WeatherCore.run(getApplicationContext()); } catch (Throwable t) { if (!(t instanceof java.io.IOException)) WeatherCore.logError(getApplicationContext(), "job", t); }
+            WeatherCore.redrawWidgets(getApplicationContext());  // also after an error, to clear "Aggiorno…"
             try { jobFinished(params, false); } catch (Throwable ignored) { }
         }).start();
         return true;

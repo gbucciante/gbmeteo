@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/res/", new WebViewAssetLoader.ResourcesPathHandler(this))  // widget previews
                 .build();
 
         web.setWebViewClient(new WebViewClient() {
@@ -118,7 +119,8 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) return;
-        web.loadUrl("https://" + HOST + "/assets/index.html");
+        String view = getIntent() == null ? null : getIntent().getStringExtra("view");  // the tab a widget asks for
+        web.loadUrl("https://" + HOST + "/assets/index.html" + (view != null && view.matches("[a-z]+") ? "#" + view : ""));
     }
 
     /** Small bridge for the page: app version, and downloads from sites that block browser pages (CORS). */
@@ -128,8 +130,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setHome(String name, double lat, double lon) {
-            WeatherCore.prefs(MainActivity.this).edit().putString("home_name", name)
-                    .putString("home_lat", String.valueOf(lat)).putString("home_lon", String.valueOf(lon)).apply();
+            WeatherCore.setHome(MainActivity.this, name, String.valueOf(lat), String.valueOf(lon));
             safeRun();
         }
 
@@ -154,6 +155,17 @@ public class MainActivity extends Activity {
         public void setWidget(double lat, double lon, String json) {
             try { WeatherCore.widgetFromApp(MainActivity.this, lat, lon, json); }
             catch (Throwable t) { WeatherCore.logError(MainActivity.this, "widget", t); }
+        }
+
+        /** Asks Android to put a widget of the series on the home screen; false if the launcher cannot. */
+        @JavascriptInterface
+        public boolean pinWidget(String key) {
+            try {
+                android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(MainActivity.this);
+                int k = java.util.Arrays.asList(Widgets.KEYS).indexOf(key);
+                return k >= 0 && m.isRequestPinAppWidgetSupported()
+                        && m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, Widgets.ALL[k]), null, null);
+            } catch (Throwable t) { WeatherCore.logError(MainActivity.this, "widget", t); return false; }
         }
 
         @JavascriptInterface

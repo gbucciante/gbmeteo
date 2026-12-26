@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingEnd="8dp" android:paddingStart="0dp">
+    <TextView android:id="@+id/i_d" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="" android:textColor="#FFFFFF" android:textSize="14sp" android:maxLines="1" />
+    <TextView android:id="@+id/i_w" android:layout_width="44dp" android:layout_height="wrap_content" android:text="" android:textColor="#9FD8FF" android:textSize="12sp" android:maxLines="1" android:gravity="end" />
+    <ImageView android:id="@+id/i_icon" android:layout_width="26dp" android:layout_height="26dp" android:layout_marginStart="10dp" android:layout_marginEnd="6dp" />
+    <TextView android:id="@+id/i_lo" android:layout_width="38dp" android:layout_height="wrap_content" android:text="" android:textColor="#C9D5FF" android:textSize="14sp" android:maxLines="1" android:gravity="end" />
+    <TextView android:id="@+id/i_hi" android:layout_width="40dp" android:layout_height="wrap_content" android:text="" android:textColor="#FFFFFF" android:textSize="15sp" android:maxLines="1" android:gravity="end" android:textStyle="bold" />
+</LinearLayout>

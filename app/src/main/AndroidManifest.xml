@@ -32,7 +32,7 @@
             android:grantUriPermissions="true" />
         <receiver
             android:name=".GBWidget"
-            android:label="GB Meteo"
+            android:label="GB Meteo · Riepilogo"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -40,6 +40,72 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WNow"
+            android:label="@string/wl_now"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_now" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WHours"
+            android:label="@string/wl_hours"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_hours" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WWeek"
+            android:label="@string/wl_week"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_week" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WRain"
+            android:label="@string/wl_rain"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_rain" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WAlert"
+            android:label="@string/wl_alert"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_alert" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$WSun"
+            android:label="@string/wl_sun"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wi_sun" />
         </receiver>
     </application>
 </manifest>
