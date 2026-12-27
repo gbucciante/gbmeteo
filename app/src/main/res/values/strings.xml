@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_desc">Temperatura, cielo e prossime ore</string>
+    <string name="wl_now">GB Meteo · Adesso</string>
+    <string name="wd_now">Temperatura, cielo, minima e massima di oggi</string>
+    <string name="wl_hours">GB Meteo · Ora per ora</string>
+    <string name="wd_hours">Icona, temperatura e pioggia delle prossime ore</string>
+    <string name="wl_week">GB Meteo · Settimana</string>
+    <string name="wd_week">I prossimi giorni con minima, massima e pioggia</string>
+    <string name="wl_rain">GB Meteo · Pioggia</string>
+    <string name="wd_rain">Quanto piove, ogni 15 minuti, nelle prossime 3 ore</string>
+    <string name="wl_alert">GB Meteo · Allerte</string>
+    <string name="wd_alert">Allerte della Protezione Civile per oggi e domani</string>
+    <string name="wl_sun">GB Meteo · Sole e aria</string>
+    <string name="wd_sun">Alba, tramonto, indice UV e qualità dell\'aria</string>
 </resources>

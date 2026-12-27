@@ -160,6 +160,9 @@ body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .star{flex:none;display:flex;gap:6px;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600}
 .star[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.wdg>div{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.wdg img{width:96px;height:64px;object-fit:contain;flex:none}
+.wdg p{flex:1;min-width:0;margin:0;font-size:14px}
 .card{background:var(--panel);border-radius:14px;padding:14px 16px}
 .card h3{margin:0 0 6px;font-size:17px}
 .kpi{font:800 44px/1 Archivo,sans-serif;margin:4px 0}
@@ -627,7 +630,10 @@ function pushWidget(){
    if(i<=5)hrs.push(kk.slice(11,13)+': '+r0(h.t)+'°'+(h.wet>=.3?' '+Math.round(h.wet*100)+'%':''));
    if(rain==null&&h.wet>=.5)rain='Pioggia probabile verso le '+kk.slice(11,13);}
   if(c.wet>=.5)rain=c.cat===7?'Nevica ora':'Piove ora';
-  GBNative.setWidget(+S.loc.lat,+S.loc.lon,JSON.stringify({temp:r0(c.t)+'°',desc:CAT[c.cat],cat:c.cat,night:!isDay(k),feel:c.at!=null?'Percepita '+r0(c.at)+'°':'',hours:hrs.join('   '),rain:rain||'Niente pioggia nelle prossime 6 ore',n:c.n}));
+  const h0=Math.floor((nowMs+S.off*1000)/3600e3)*3600e3-S.off*1000,hs=[];
+  for(let i=0;i<=12;i++){const kk=localKey(h0+i*3600e3,S.off),h=hourAgg(kk);if(h)hs.push({h:kk.slice(11,13),e:h0+i*3600e3,t:r0(h.t),c:h.cat,n:!isDay(kk),w:Math.round(h.wet*100)})}
+  const week={off:S.off,ds:(S.ds||[]).map(d=>({d:d.date,lo:r0(d.tmin),hi:r0(d.tmax),c:d.cat,w:Math.round(d.wet*100)}))};
+  GBNative.setWidget(+S.loc.lat,+S.loc.lon,JSON.stringify({hs,week,temp:r0(c.t)+'°',desc:CAT[c.cat],cat:c.cat,night:!isDay(k),feel:c.at!=null?'Percepita '+r0(c.at)+'°':'',hours:hrs.join('   '),rain:rain||'Niente pioggia nelle prossime 6 ore',n:c.n}));
  }catch(e){}
 }
 
@@ -1341,6 +1347,7 @@ function renderRel(){
 $('useW').addEventListener('change',()=>render());
 
 /* ---------- notifications and widget (Android) ---------- */
+const WIDGETS=[['all','Riepilogo','Adesso e prossime 5 ore'],['now','Adesso','Temperatura, minima e massima'],['hours','Ora per ora','Fino a 12 ore, secondo la larghezza'],['week','Settimana','Fino a 7 giorni, secondo l\'altezza'],['rain','Pioggia','Prossime 3 ore, ogni 15 minuti'],['alert','Allerte','Protezione Civile, oggi e domani'],['sun','Sole e aria','Alba, tramonto, UV e qualità dell\'aria']];
 function renderApp(){
  const N=window.GBNative;
  if(!(N&&N.notifState)){$('appBox').innerHTML='<div class="card"><p>Le notifiche per pioggia in arrivo e allerte, e il widget per la schermata home, funzionano nell\'app Android di GB Meteo.</p></div>';return}
@@ -1350,8 +1357,10 @@ function renderApp(){
    <label class="chk"><input type="checkbox" id="nRain"${st.rain?' checked':''}> Avvisami quando sta per piovere (entro un'ora)</label>
    <label class="chk"><input type="checkbox" id="nAlert"${st.alerts?' checked':''}> Avvisami per le allerte della Protezione Civile</label>
    <p class="note">${st.perm===false?'Android non ha ancora dato il permesso per le notifiche: te lo chiederà quando ne attivi una. ':''}Il controllo avviene circa ogni 30 minuti, anche ad app chiusa.</p></div>
-  <div class="card" style="margin-top:12px"><h3>Widget</h3><p>Tieni premuto su uno spazio vuoto della schermata home, scegli <b>Widget</b> e poi <b>GB Meteo</b>. Mostra temperatura, cielo e le prossime ore della località scelta qui sopra.</p></div>`;
+  <div class="card" style="margin-top:12px"><h3>Widget</h3><p>Mostrano la località scelta qui sopra. Puoi aggiungerli da qui, oppure tenendo premuto su uno spazio vuoto della schermata home e scegliendo <b>Widget</b>, poi <b>GB Meteo</b>.</p>
+   ${N.pinWidget?`<div class="wdg">${WIDGETS.map(([k,n,d])=>`<div><img src="/res/drawable/pv_${k}.png" alt=""><p><b>${n}</b><br>${d}</p><button type="button" class="btn2" data-pin="${k}" aria-label="Aggiungi il widget ${n}">Aggiungi</button></div>`).join('')}</div><p class="note" id="pinMsg" role="status"></p>`:''}</div>`;
  $('setHome').onclick=()=>{N.setHome(S.loc.name,+S.loc.lat,+S.loc.lon);renderApp()};
+ document.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{$('pinMsg').textContent=N.pinWidget(b.dataset.pin)?'':'La tua schermata home non permette di aggiungerli da qui: tieni premuto su uno spazio vuoto e scegli Widget.'});
  const upd=()=>{N.setNotify($('nRain').checked,$('nAlert').checked);setTimeout(renderApp,800)};
  $('nRain').onchange=upd;$('nAlert').onchange=upd;
 }

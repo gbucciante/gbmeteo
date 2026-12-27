@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="200dp" android:minHeight="110dp"
+    android:minResizeWidth="200dp" android:minResizeHeight="110dp"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:previewImage="@drawable/pv_alert"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/w_alert"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/wd_alert" />
