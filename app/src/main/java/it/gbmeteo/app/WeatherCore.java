@@ -14,6 +14,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -72,7 +73,10 @@ public final class WeatherCore {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setRequestProperty("User-Agent", "GBMeteo/" + BuildConfig.VERSION_NAME + " (Android)");
-        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+        int code = c.getResponseCode();
+        // busy or over-limit servers are as temporary as a missing network; other codes are faults to report
+        if (code == 403 || code == 408 || code == 429 || code >= 500) throw new IOException("HTTP " + code);
+        if (code != 200) throw new Exception("HTTP " + code);
         InputStream in = c.getInputStream();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[32768];
@@ -95,7 +99,7 @@ public final class WeatherCore {
         return "Nuvoloso";
     }
 
-    /** Called from the job thread. */
+    /** Called from the job thread. An IOException means no network or a busy server: nothing to report, the job tries again. */
     static void run(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         String name = p.getString("home_name", null);
@@ -128,8 +132,11 @@ public final class WeatherCore {
         }
         // Widget: same multi-model average as the app; the single-model values above are only a fallback.
         JSONObject w = null;
+        IOException retry = null;
         try { w = averaged(lat, lon, j.getJSONObject("minutely_15").optJSONArray("precipitation")); }
+        catch (IOException e) { retry = e; }
         catch (Exception e) { logError(c, "media widget", e); }
+        boolean keep = w == null && recentAverage(p);  // better than replacing it with a single model
         if (w == null) {
             w = new JSONObject();
             w.put("temp", t + "°").put("desc", d).put("cat", catOf(cur.optInt("weather_code", 3))).put("night", hday != null && hday.optInt(0, 1) == 0)
@@ -137,10 +144,10 @@ public final class WeatherCore {
         }
         if (!sameHome(p, lat, lon)) return;
         long now = System.currentTimeMillis();
-        try { extras(c, p, lat, lon, now); } catch (java.io.IOException ignored) { /* no network: next round */ }
+        try { extras(c, p, lat, lon, now); } catch (IOException e) { retry = e; }
         catch (Exception e) { logError(c, "dati widget", e); }
         if (!sameHome(p, lat, lon)) return;
-        storeWidget(c, w);
+        if (!keep) storeWidget(c, w);
 
         if (p.getBoolean("notify_rain", false)) {
             JSONArray mp = j.getJSONObject("minutely_15").getJSONArray("precipitation");
@@ -155,7 +162,7 @@ public final class WeatherCore {
         if (p.getBoolean("notify_rain", false) || p.getBoolean("notify_alerts", false)) {
             try { checkThresholds(c, name, j); } catch (Exception e) { logError(c, "soglie", e); }
         }
-        if ((p.getBoolean("notify_alerts", false) || Widgets.has(c, Widgets.WAlert.class)) 
+        if ((p.getBoolean("notify_alerts", false) || Widgets.has(c, Widgets.WAlert.class))
                 && (p.getString("dpc", null) == null || now - p.getLong("last_alert_check", 0) > 3 * 3600_000L)) {
             p.edit().putLong("last_alert_check", now).apply();
             try { checkAlerts(c, name, Double.parseDouble(lat), Double.parseDouble(lon)); }
@@ -165,6 +172,15 @@ public final class WeatherCore {
             }
             Widgets.redraw(c);
         }
+        if (retry != null) throw retry;
+    }
+
+    /** True if the widgets show a multi-model average less than three hours old. */
+    static boolean recentAverage(SharedPreferences p) throws Exception {
+        String s = p.getString("widget", null);
+        if (s == null) return false;
+        JSONObject o = new JSONObject(s);
+        return o.optInt("n", 0) > 1 && System.currentTimeMillis() - o.optLong("at", 0) < 3 * 3600_000L;
     }
 
     static boolean sameHome(SharedPreferences p, String lat, String lon) {

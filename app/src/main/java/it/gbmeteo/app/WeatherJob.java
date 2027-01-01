@@ -8,9 +8,12 @@ public class WeatherJob extends JobService {
     @Override
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
-            try { WeatherCore.run(getApplicationContext()); } catch (Throwable t) { if (!(t instanceof java.io.IOException)) WeatherCore.logError(getApplicationContext(), "job", t); }
+            boolean again = false;
+            try { WeatherCore.run(getApplicationContext()); }
+            catch (java.io.IOException e) { again = true; }  // no network or busy server: Android retries, waiting longer each time
+            catch (Throwable t) { WeatherCore.logError(getApplicationContext(), "job", t); }
             WeatherCore.redrawWidgets(getApplicationContext());  // also after an error, to clear "Aggiorno…"
-            try { jobFinished(params, false); } catch (Throwable ignored) { }
+            try { jobFinished(params, again); } catch (Throwable ignored) { }
         }).start();
         return true;
     }
